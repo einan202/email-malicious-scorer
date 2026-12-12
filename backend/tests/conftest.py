@@ -16,9 +16,10 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def api_key(monkeypatch: pytest.MonkeyPatch) -> str:
+def api_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
     key = "test-key-for-in-process-requests-only"
     monkeypatch.setenv("BACKEND_API_KEY", key)
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "scorer.db"))
     return key
 
 
