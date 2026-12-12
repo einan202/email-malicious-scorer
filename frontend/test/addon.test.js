@@ -27,7 +27,9 @@ function load({ status = 200, body = {}, properties } = {}) {
     getRawContent: () => 'Subject: Hi\r\n\r\nHello',
     getAttachments: () => [],
   };
+  const asked = [];
   const context = {
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: (mode) => asked.push(mode) },
     CardService: new Proxy({ TextButtonStyle: {} }, { get: (t, n) => t[n] || (() => builder()) }),
     PropertiesService: {
       getUserProperties: () => ({
@@ -44,12 +46,11 @@ function load({ status = 200, body = {}, properties } = {}) {
       },
     },
     Utilities: {},
+    console: { error() {} },
   };
   vm.createContext(context);
-  for (const file of ['extract.js', 'Code.gs']) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
-  }
-  return { context, requests, texts };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), context);
+  return { context, requests, texts, asked };
 }
 
 const event = { gmail: { accessToken: 't', messageId: 'm1' } };
@@ -101,4 +102,27 @@ test('blocking asks first, then calls the backend', () => {
   context.onBlockSender(action);
   assert.equal(requests[0].url, 'https://a.ngrok-free.dev/api/v1/blocklist');
   assert.equal(JSON.parse(requests[0].options.payload).value, 'bad@evil.net');
+});
+
+test('a failed connection says why', () => {
+  const { context, texts } = load();
+  context.UrlFetchApp.fetch = () => {
+    throw new Error('You do not have permission to call UrlFetchApp.fetch');
+  };
+  context.onGmailMessage(event);
+
+  assert.match(texts.join('\n'), /do not have permission/);
+});
+
+test('asks for missing permissions before doing anything', () => {
+  for (const open of ['onHomepage', 'onGmailMessage']) {
+    const { context, requests, asked } = load();
+    context.ScriptApp.requireAllScopes = (mode) => {
+      asked.push(mode);
+      throw new Error('authorization prompt');
+    };
+    assert.throws(() => context[open](event), /authorization prompt/);
+    assert.deepEqual(asked, ['FULL']);
+    assert.equal(requests.length, 0);
+  }
 });

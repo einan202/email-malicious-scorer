@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const x = require('../extract.js');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// Code.gs only declares things at load time, so its parsing helpers can run without Google services.
+const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+const x = new Function(
+  `${source}\nreturn { parseAddress, parseAuthentication, extractLinks, buildScanRequest,
+    normalizeBackendUrl, isRiskyFile };`,
+)();
 
 test('parses a display name and address', () => {
   assert.deepEqual(x.parseAddress('"PayPal Support" <Help@Evil.COM>'), {
