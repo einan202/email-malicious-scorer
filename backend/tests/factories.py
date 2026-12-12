@@ -13,5 +13,7 @@ def scan_body(**overrides: Any) -> dict[str, Any]:
     return body | overrides
 
 
-def sender(domain: str = "example.org", name: str = "Alice", local: str = "alice") -> dict[str, str]:
+def sender(
+    domain: str = "example.org", name: str = "Alice", local: str = "alice"
+) -> dict[str, str]:
     return {"email": f"{local}@{domain}", "name": name, "domain": domain}

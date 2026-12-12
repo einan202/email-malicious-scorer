@@ -1,5 +1,6 @@
 from app.schemas import Category, Reason, ScanRequest, ScanResponse, Verdict
 from app.services import rules
+from app.services.parsing import parse_link
 
 CATEGORY_CAPS: dict[Category, int] = {
     "authentication": 40,
@@ -19,17 +20,20 @@ def verdict_for(score: int) -> Verdict:
 
 
 def scan_email(email: ScanRequest) -> ScanResponse:
+    parsed = [parse_link(item.url, item.text) for item in email.urls]
+    links = [link for link in parsed if link is not None]
+    partial = email.partial or len(links) != len(parsed)
     candidates = [
         *rules.authentication_reasons(email),
         *rules.sender_reasons(email),
-        *rules.link_reasons(email),
+        *rules.link_reasons(links),
         *rules.attachment_reasons(email),
         *rules.wording_reasons(email),
     ]
     remaining = CATEGORY_CAPS.copy()
     score = 0
     reasons: list[Reason] = []
-    for candidate in sorted(candidates, key=lambda reason: reason.points, reverse=True):
+    for candidate in sorted(candidates, key=lambda item: item.points, reverse=True):
         points = min(candidate.points, remaining[candidate.category], 100 - score)
         if points:
             remaining[candidate.category] -= points
@@ -37,4 +41,4 @@ def scan_email(email: ScanRequest) -> ScanResponse:
             reasons.append(candidate.model_copy(update={"points": points}))
 
     reasons.sort(key=lambda reason: reason.points, reverse=True)
-    return ScanResponse(score=score, verdict=verdict_for(score), reasons=reasons)
+    return ScanResponse(score=score, verdict=verdict_for(score), reasons=reasons, partial=partial)
