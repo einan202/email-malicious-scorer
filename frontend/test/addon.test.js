@@ -88,7 +88,7 @@ test('without settings it asks to connect and sends nothing', () => {
   context.onGmailMessage(event);
 
   assert.equal(requests.length, 0);
-  assert.match(texts.join('\n'), /Backend URL/);
+  assert.match(texts.join('\n'), /Backend address/);
 });
 
 test('blocking asks first, then calls the backend', () => {
@@ -137,4 +137,35 @@ test('an error message does not repeat the request path or the sender', () => {
   const shown = texts.join('\n');
   assert.match(shown, /Address unavailable: https:\/\/a\.ngrok-free\.dev/);
   assert.doesNotMatch(shown, /victim|blocklist/);
+});
+
+test('the result shows a ten-step risk meter and an icon for each reason', () => {
+  const body = {
+    score: 50,
+    verdict: 'suspicious',
+    partial: true,
+    reasons: [{ message: 'A link differs.', points: 30, category: 'links' }],
+  };
+  const { context, texts } = load({ body });
+  context.onGmailMessage(event);
+
+  assert.equal(context.riskMeter_(50), '■■■■■□□□□□');
+  assert.equal(context.riskMeter_(0), '□'.repeat(10));
+  assert.equal(context.riskMeter_(100), '■'.repeat(10));
+  const shown = texts.join('\n');
+  assert.match(shown, /■{5}□{5}/);
+  assert.ok(texts.includes('link'));
+  assert.ok(texts.includes('+30 points'));
+  assert.match(shown, /not checked/);
+});
+
+test('each reputation check has its own status row', () => {
+  const body = { status: 'ok', checks: { safe_browsing: true, virustotal: false } };
+  const { context, texts } = load({ body });
+  context.onHomepage();
+
+  // Separate short strings stay readable in right-to-left Gmail.
+  for (const expected of ['Connected', 'Safe Browsing', 'VirusTotal', 'On', 'Off']) {
+    assert.ok(texts.includes(expected), expected);
+  }
 });
