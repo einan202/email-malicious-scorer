@@ -70,7 +70,7 @@ You need [Docker](https://www.docker.com/).
    docker compose up --build -d --wait
    ```
 
-   The API is at `http://localhost:8000`, with interactive documentation at `http://localhost:8000/docs`. To stop it, run `docker compose down`.
+   Once it is running, open `http://localhost:8000/docs` to browse and try the API. `docker compose down` stops the server and keeps your blocklist and history.
 
 ### Gmail Add-on Setup (Frontend)
 
