@@ -22,9 +22,15 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 
 ### Features
 
-- Checks sender authentication, sender identity, links, attachments and wording.
-- Shows a 0–100 score: low risk (0–29), suspicious (30–69) or malicious (70–100), as a colored ring with reasons.
-- Personal blocklist, scan history and backend settings in the add-on.
+- **Contextual extraction:** Reads the open email's sender, Reply-To, Gmail's own SPF, DKIM and DMARC results, links and attachments, with no input from the user. Query strings are cut from links, and file contents stay in Gmail.
+- **Sender and link checks:** Detects brand impersonation, lookalike domains, a different Reply-To, link text that shows one domain but opens another, raw IP addresses, shorteners and script links.
+- **Attachment checks:** Flags files that can run code, disguised double extensions and macro documents, and sends only each file's SHA-256 for reputation lookup.
+- **Threat intelligence:** Checks links with Google Safe Browsing and links and file hashes with VirusTotal. A known threat scores 100; a failed or skipped lookup marks the result "partly checked" and never lowers the score.
+- **Transparent scoring:** A deterministic 0–100 score with a cap per category: low risk (0–29), suspicious (30–69) or malicious (70–100).
+- **Explainable verdicts:** A score ring, one line of advice, and each signal in plain English with the points it added (for example, "A link shows a different domain from its destination. +30").
+- **Personal blocklist:** Block or unblock a sender from the card. A blocked sender is immediately marked malicious. Whole domains can be blocked through the API, except shared providers such as gmail.com.
+- **Scan history:** One entry per email, rescans included, keeping the last 50 with time, score, verdict and reasons, without the subject or body.
+- **Home screen and settings:** Totals of checked, suspicious and malicious emails, which reputation checks are on, recent scans and the backend connection.
 
 ### Known limitations
 
