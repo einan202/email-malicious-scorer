@@ -13,7 +13,7 @@ Gmail ──► Apps Script add-on ──HTTPS, x-api-key, via ngrok──► Fa
 
 | Part | Where | Role |
 | --- | --- | --- |
-| Add-on | `frontend/` | `Code.gs` reads the message and draws the cards; `extract.js` parses it |
+| Add-on | `frontend/` | `Code.gs` reads and parses the message and draws the cards |
 | API | `backend/app/api/` | Routes and the API key check |
 | Services | `backend/app/services/` | Rules, scoring, reputation lookups, storage |
 
@@ -65,7 +65,7 @@ ngrok http 8000
 **3. Install the add-on.**
 
 1. Create a project at [script.google.com](https://script.google.com/) and turn on **Show "appsscript.json" manifest file** in Project Settings.
-2. Copy `frontend/Code.gs` into `Code.gs`, `frontend/extract.js` into a new script file named `extract`, and `frontend/appsscript.json` over the manifest.
+2. Copy `frontend/Code.gs` into `Code.gs` and `frontend/appsscript.json` over the manifest.
 3. Choose **Deploy → Test deployments → Install**.
 4. Open an email in Gmail, click **Email Risk Scorer** in the sidebar and authorize it.
 5. Paste the ngrok `https://` address and your `BACKEND_API_KEY`, then **Save and test**.

@@ -46,9 +46,7 @@ function load({ status = 200, body = {}, properties } = {}) {
     Utilities: {},
   };
   vm.createContext(context);
-  for (const file of ['extract.js', 'Code.gs']) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
-  }
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), context);
   return { context, requests, texts };
 }
 
