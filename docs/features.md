@@ -8,7 +8,7 @@
 - **Personal blocklist:** block or unblock a sender from the card. Domains can be blocked through the API.
 - **Scan history:** recent scans, one entry per message.
 - **Home screen:** a graphic with the number of checked, suspicious and malicious emails (from the stored history) and which reputation checks are on.
-  - The totals count different emails, not views: reopening an email updates its one history entry, so the score and verdict change but the count does not.
+  - The totals count different emails, not views: reopening an email updates its one history entry, so the checked count does not change, though the suspicious and malicious counts can.
   - They cover at most the 50 most recent emails; older entries are dropped.
   - "On" next to a reputation check means a key is set, not that the last lookup succeeded.
 - **Settings:** connect the backend from the add-on and see which reputation checks are on.

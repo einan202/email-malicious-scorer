@@ -369,20 +369,21 @@ function connectionForm_(url, collapsed) {
 function buildSettingsCard_(state, url) {
   var top = CardService.newCardSection();
   if (state.ok) {
-    var recent = state.recent || { checked: 0, suspicious: 0, malicious: 0 };
-    var summary = recent.checked + ' checked, ' + recent.suspicious + ' suspicious, ' +
-      recent.malicious + ' malicious';
+    var recent = state.recent;
+    // Say nothing rather than "0 checked" when the backend could not count.
+    var summary = recent ? 'Last 50 emails: ' + recent.checked + ' checked, ' + recent.suspicious +
+      ' suspicious, ' + recent.malicious + ' malicious. ' : '';
     if (String(state.banner || '').indexOf('data:image/png;base64,') === 0) {
       top.addWidget(CardService.newImage()
         .setImageUrl(state.banner)
-        .setAltText('Connected. Recent emails: ' + summary + '. Safe Browsing ' +
+        .setAltText('Connected. ' + summary + 'Safe Browsing ' +
           (state.checks.safe_browsing ? 'on' : 'off') + ', VirusTotal ' +
           (state.checks.virustotal ? 'on' : 'off') + '.'));
     } else {
       top.addWidget(statusRow_('Backend', 'Connected', true));
       top.addWidget(statusRow_('Safe Browsing', state.checks.safe_browsing ? 'On' : 'Off', state.checks.safe_browsing));
       top.addWidget(statusRow_('VirusTotal', state.checks.virustotal ? 'On' : 'Off', state.checks.virustotal));
-      top.addWidget(CardService.newTextParagraph().setText(ltr_(summary)));
+      if (summary) top.addWidget(CardService.newTextParagraph().setText(ltr_(summary)));
     }
     top.addWidget(CardService.newButtonSet().addButton(filledButton_(
       'Recent scans', COLORS.action, CardService.newAction().setFunctionName('onShowHistory'))));

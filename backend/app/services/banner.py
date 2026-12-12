@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from app.schemas import Verdict
 
 SIZE = (600, 530)
-HOME_SIZE = (600, 560)
+HOME_SIZE = (600, 592)
 SCALE = 3  # drawn larger and scaled down for smooth edges
 WHITE = (255, 255, 255)
 INK = (23, 32, 51)
@@ -147,11 +147,13 @@ def render_home(recent: tuple[int, int, int], *, safe_browsing: bool, virustotal
         text(left + 86, 386, str(count), 58, color)
         text(left + 86, 434, label, 22, MUTED)
 
+    text(300, 490, "From your last 50 emails", 20, MUTED)
+
     for left, name, on in ((30, "Safe Browsing", safe_browsing), (306, "VirusTotal", virustotal)):
-        draw.rounded_rectangle(scaled(left, 484, left + 264, 536), radius=26 * SCALE, fill=WHITE)
+        draw.rounded_rectangle(scaled(left, 516, left + 264, 568), radius=26 * SCALE, fill=WHITE)
         dot = ACCENTS["low_risk"] if on else TRACK
-        draw.ellipse(scaled(left + 22, 501, left + 40, 519), fill=dot)
-        text(left + 54, 510, f"{name} {'on' if on else 'off'}", 22, INK, anchor="lm")
+        draw.ellipse(scaled(left + 22, 533, left + 40, 551), fill=dot)
+        text(left + 54, 542, f"{name} {'on' if on else 'off'}", 22, INK, anchor="lm")
 
     pairs = [
         (BLUE_TINT, BLUE),
