@@ -126,3 +126,15 @@ test('asks for missing permissions before doing anything', () => {
     assert.equal(requests.length, 0);
   }
 });
+
+test('an error message does not repeat the request path or the sender', () => {
+  const { context, texts } = load();
+  context.UrlFetchApp.fetch = (url) => {
+    throw new Error(`Address unavailable: ${url}`);
+  };
+  context.onUnblockSender({ commonEventObject: { parameters: { sender: 'victim@example.org' } } });
+
+  const shown = texts.join('\n');
+  assert.match(shown, /Address unavailable: https:\/\/a\.ngrok-free\.dev/);
+  assert.doesNotMatch(shown, /victim|blocklist/);
+});

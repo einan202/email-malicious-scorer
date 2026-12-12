@@ -202,8 +202,10 @@ function callBackend_(settings, method, path, body) {
     return { ok: true, data: JSON.parse(response.getContentText()) };
   } catch (error) {
     // The message says what failed (permission, address list, network). It does not hold the key.
-    console.error(error);
-    var detail = String((error && error.message) || error).slice(0, 300);
+    // The path can name the sender, so only the backend address is kept.
+    var detail = String((error && error.message) || error)
+      .split(settings.url + path).join(settings.url).slice(0, 300);
+    console.error(detail);
     return { ok: false, error: 'The backend could not be reached: ' + detail + '.' };
   }
 }
@@ -305,6 +307,11 @@ function truncate_(text, limit) {
   return clean_(String(text || '').slice(0, limit));
 }
 
+/** URLs written out in text can carry tokens too, so cut their query strings and fragments. */
+function stripQueries_(text) {
+  return String(text || '').replace(/((?:https?:\/\/|www\.)[^\s<>"'?#]*)[?#][^\s<>"')\]]*/gi, '$1');
+}
+
 function isRiskyFile(filename) {
   return RISKY_FILE.test(String(filename || ''));
 }
@@ -404,7 +411,7 @@ function extractLinks(htmlBody, plainBody) {
   function add(href, text) {
     var url = normalizeHref_(href);
     if (!url || /^(mailto|tel|cid):|^#/i.test(url)) return;
-    var link = { url: truncate_(url, LIMITS.url), text: truncate_(text, LIMITS.linkText) };
+    var link = { url: truncate_(url, LIMITS.url), text: truncate_(stripQueries_(text), LIMITS.linkText) };
     var key = link.url + '\n' + link.text;
     if (seen[key] || (!text && urls[link.url])) return;
     seen[key] = true;
@@ -442,8 +449,8 @@ function buildScanRequest(mail) {
       domain: truncate_(sender.domain, 253) || 'unknown.invalid',
     },
     reply_to_domain: truncate_(replyTo.domain, 253) || null,
-    subject: truncate_(mail.subject, LIMITS.subject),
-    body_text: truncate_(mail.plainBody, LIMITS.body),
+    subject: truncate_(stripQueries_(mail.subject), LIMITS.subject),
+    body_text: truncate_(stripQueries_(mail.plainBody), LIMITS.body),
     urls: links.links,
     attachments: mail.attachments.map(function (file) {
       return {
