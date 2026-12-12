@@ -63,3 +63,4 @@ class ScanResponse(BaseModel):
     verdict: Verdict
     reasons: list[Reason]
     partial: bool = False
+    banner: str | None = None  # PNG data URI for the card

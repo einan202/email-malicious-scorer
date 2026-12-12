@@ -30,7 +30,7 @@ function load({ status = 200, body = {}, properties } = {}) {
   const asked = [];
   const context = {
     ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: (mode) => asked.push(mode) },
-    CardService: new Proxy({ TextButtonStyle: {} }, { get: (t, n) => t[n] || (() => builder()) }),
+    CardService: new Proxy({ TextButtonStyle: {}, HorizontalAlignment: {} }, { get: (t, n) => t[n] || (() => builder()) }),
     PropertiesService: {
       getUserProperties: () => ({
         getProperty: (key) => store[key] || null,

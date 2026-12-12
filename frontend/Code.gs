@@ -246,6 +246,17 @@ function riskMeter_(score) {
   return new Array(filled + 1).join('\u25a0') + new Array(11 - filled).join('\u25a1');
 }
 
+/** Marks English text, so its punctuation stays in place when Gmail reads right to left. */
+function ltr_(text) {
+  return '\u200e' + text + '\u200e';
+}
+
+function centered_(html) {
+  return CardService.newColumns().addColumn(CardService.newColumn()
+    .setHorizontalAlignment(CardService.HorizontalAlignment.CENTER)
+    .addWidget(CardService.newTextParagraph().setText(html)));
+}
+
 function filledButton_(label, color, action) {
   return CardService.newTextButton()
     .setText(label)
@@ -266,19 +277,23 @@ function buildResultCard_(result, sender) {
     return buildErrorCard_('The backend sent an unexpected answer.');
   }
   var score = Number(result.score);
-  var summary = CardService.newCardSection()
-    .addWidget(CardService.newDecoratedText()
-      .setStartIcon(icon_(verdict.icon))
-      .setTopLabel('Risk score')
-      .setText(colored_(verdict.color, '<b>' + score + '</b>') + ' / 100')
-      .setBottomLabel(verdict.advice)
-      .setWrapText(true))
-    .addWidget(CardService.newTextParagraph().setText(colored_(verdict.color, riskMeter_(score))));
+  var summary = CardService.newCardSection();
+  var banner = String(result.banner || '');
+  if (banner.indexOf('data:image/png;base64,') === 0) {
+    summary.addWidget(CardService.newImage()
+      .setImageUrl(banner)
+      .setAltText(verdict.title + ', ' + score + ' of 100'));
+  } else {
+    summary
+      .addWidget(CardService.newDecoratedText()
+        .setStartIcon(icon_(verdict.icon))
+        .setTopLabel('Risk score')
+        .setText(colored_(verdict.color, '<b>' + score + '</b>') + ' / 100'))
+      .addWidget(CardService.newTextParagraph().setText(colored_(verdict.color, riskMeter_(score))));
+  }
+  summary.addWidget(centered_(ltr_(verdict.advice)));
   if (result.partial) {
-    summary.addWidget(CardService.newDecoratedText()
-      .setStartIcon(icon_('info'))
-      .setText(colored_(COLORS.muted, 'Some parts of this email were not checked.'))
-      .setWrapText(true));
+    summary.addWidget(centered_(colored_(COLORS.muted, ltr_('Some parts of this email were not checked.'))));
   }
 
   var why = CardService.newCardSection().setHeader('Why this score');
@@ -287,7 +302,7 @@ function buildResultCard_(result, sender) {
     if (index) why.addWidget(CardService.newDivider());
     why.addWidget(CardService.newDecoratedText()
       .setStartIcon(icon_(CATEGORY_ICONS[reason.category] || 'flag'))
-      .setText(escapeCardText_(reason.message))
+      .setText(ltr_(escapeCardText_(reason.message)))
       .setBottomLabel('+' + Number(reason.points) + ' points')
       .setWrapText(true));
   });

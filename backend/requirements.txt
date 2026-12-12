@@ -1,4 +1,5 @@
 httpx2==2.18.1
+pillow==13.0.0
 fastapi==0.168.0
 pydantic==2.14.4
 tldextract==5.4.0
