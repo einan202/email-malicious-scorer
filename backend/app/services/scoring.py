@@ -1,5 +1,6 @@
 from app.schemas import Category, Reason, ScanRequest, ScanResponse, Verdict
 from app.services import rules
+from app.services.intel import Intel, IntelResult
 from app.services.parsing import parse_link
 
 CATEGORY_CAPS: dict[Category, int] = {
@@ -8,6 +9,7 @@ CATEGORY_CAPS: dict[Category, int] = {
     "links": 40,
     "attachments": 40,
     "content": 20,
+    "reputation": 100,
 }
 
 
@@ -19,11 +21,16 @@ def verdict_for(score: int) -> Verdict:
     return "low_risk"
 
 
-def scan_email(email: ScanRequest) -> ScanResponse:
+def scan_email(email: ScanRequest, intel: Intel | None = None) -> ScanResponse:
     parsed = [parse_link(item.url, item.text) for item in email.urls]
     links = [link for link in parsed if link is not None]
-    partial = email.partial or len(links) != len(parsed)
+    reputation = IntelResult()
+    if intel:
+        hashes = [item.sha256 for item in email.attachments if item.sha256]
+        reputation = intel.check([item.url for item in email.urls], hashes)
+    partial = email.partial or len(links) != len(parsed) or reputation.partial
     candidates = [
+        *reputation.reasons,
         *rules.authentication_reasons(email),
         *rules.sender_reasons(email),
         *rules.link_reasons(links),

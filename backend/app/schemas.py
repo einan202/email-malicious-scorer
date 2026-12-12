@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 AuthStatus = Literal["pass", "fail", "softfail", "unknown"]
-Category = Literal["authentication", "sender", "links", "attachments", "content"]
+Category = Literal["authentication", "sender", "links", "attachments", "content", "reputation"]
 Verdict = Literal["low_risk", "suspicious", "malicious"]
 
 Domain = Annotated[str, Field(min_length=1, max_length=253)]

@@ -1,18 +1,29 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx2
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api import health, scan
-from app.core.config import load_api_key
+from app.core.config import load_api_key, load_providers
+from app.services.intel import Intel
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.api_key = load_api_key()
-    yield
+    providers = load_providers()
+    with httpx2.Client() as client:
+        application.state.intel = Intel(
+            client,
+            safe_browsing_key=providers.safe_browsing_key,
+            virustotal_key=providers.virustotal_key,
+            safe_browsing_url=providers.safe_browsing_url,
+            virustotal_url=providers.virustotal_url,
+        )
+        yield
 
 
 app = FastAPI(title="Email Malicious Scorer", lifespan=lifespan, max_body_size=256 * 1024)
