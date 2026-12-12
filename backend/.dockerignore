@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements*.txt
+!app/
+!app/**
+!tests/
+!tests/**
+**/__pycache__/
+**/.pytest_cache/
