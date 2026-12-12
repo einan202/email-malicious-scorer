@@ -13,11 +13,14 @@ from PIL import Image, ImageDraw, ImageFont
 from app.schemas import Verdict
 
 SIZE = (600, 530)
+HOME_SIZE = (600, 592)
 SCALE = 3  # drawn larger and scaled down for smooth edges
 WHITE = (255, 255, 255)
 INK = (23, 32, 51)
 MUTED = (95, 99, 104)
 TRACK = (228, 232, 240)
+BLUE = (26, 86, 219)
+BLUE_TINT = (234, 240, 253)
 ACCENTS: dict[Verdict, tuple[int, int, int]] = {
     "low_risk": (24, 128, 56),
     "suspicious": (176, 96, 0),
@@ -40,21 +43,8 @@ ADVICE: dict[Verdict, tuple[str, str]] = {
 }
 
 
-def _palette(verdict: Verdict) -> Image.Image:
-    """The drawing's own colors and the blends between them, so a small PNG keeps them exact."""
-    accent, tint = ACCENTS[verdict], TINTS[verdict]
-    pairs = [
-        (tint, accent),
-        (tint, INK),
-        (tint, WHITE),
-        (tint, TRACK),
-        (tint, ACCENTS["suspicious"]),  # the "partly checked" line
-        (TRACK, accent),
-        (WHITE, accent),
-        (WHITE, INK),
-        (WHITE, MUTED),
-        (WHITE, TRACK),
-    ]
+def _encode(image: Image.Image, size: tuple[int, int], pairs: list[tuple]) -> str:
+    """Scale down and save as a small PNG that keeps the drawing's own colors exact."""
     steps = 6
     values: list[int] = []
     for start, end in pairs:
@@ -66,7 +56,10 @@ def _palette(verdict: Verdict) -> Image.Image:
             values.extend(WHITE if min(color) >= 248 else color)
     palette = Image.new("P", (1, 1))
     palette.putpalette(values)
-    return palette
+    small = image.resize(size, Image.Resampling.LANCZOS)
+    buffer = BytesIO()
+    small.quantize(palette=palette, dither=Image.Dither.NONE).save(buffer, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont:
@@ -102,8 +95,78 @@ def render_banner(score: int, verdict: Verdict, partial: bool = False) -> str:
     if partial:
         centered(504, "Partly checked: some parts were skipped", 24, ACCENTS["suspicious"])
 
-    small = image.resize(SIZE, Image.Resampling.LANCZOS)
-    buffer = BytesIO()
-    compact = small.quantize(palette=_palette(verdict), dither=Image.Dither.NONE)
-    compact.save(buffer, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    tint = TINTS[verdict]
+    pairs = [
+        (tint, accent),
+        (tint, INK),
+        (tint, WHITE),
+        (tint, TRACK),
+        (tint, ACCENTS["suspicious"]),  # the "partly checked" line
+        (TRACK, accent),
+        (WHITE, accent),
+        (WHITE, INK),
+        (WHITE, MUTED),
+        (WHITE, TRACK),
+    ]
+    return _encode(image, SIZE, pairs)
+
+
+@lru_cache(maxsize=64)
+def render_home(recent: tuple[int, int, int], *, safe_browsing: bool, virustotal: bool) -> str:
+    """The home screen: a shield, how many emails were checked and which checks are on."""
+    checked, suspicious, malicious = recent
+    width, height = HOME_SIZE[0] * SCALE, HOME_SIZE[1] * SCALE
+    image = Image.new("RGB", (width, height), WHITE)
+    draw = ImageDraw.Draw(image)
+
+    def scaled(*values: float) -> tuple[float, ...]:
+        return tuple(value * SCALE for value in values)
+
+    def text(x: int, y: int, content: str, size: int, color: tuple, anchor: str = "mm") -> None:
+        draw.text(scaled(x, y), content, font=_font(size), fill=color, anchor=anchor)
+
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=36 * SCALE, fill=BLUE_TINT)
+
+    shield = [(300, 34), (370, 62), (364, 140), (336, 180), (300, 202), (264, 180), (236, 140),
+              (230, 62)]  # fmt: skip
+    draw.polygon([scaled(*point) for point in shield], fill=BLUE)
+    check = [scaled(268, 114), scaled(292, 138), scaled(336, 90)]
+    draw.line(check, fill=WHITE, width=13 * SCALE, joint="curve")
+
+    text(300, 252, "Ready to protect you", 42, INK)
+    text(300, 298, "Open an email to see its risk score", 24, MUTED)
+
+    tiles = (
+        (checked, "checked", BLUE),
+        (suspicious, "suspicious", ACCENTS["suspicious"]),
+        (malicious, "malicious", ACCENTS["malicious"]),
+    )
+    for index, (count, label, color) in enumerate(tiles):
+        left = 30 + index * 184
+        draw.rounded_rectangle(scaled(left, 336, left + 172, 462), radius=22 * SCALE, fill=WHITE)
+        text(left + 86, 386, str(count), 58, color)
+        text(left + 86, 434, label, 22, MUTED)
+
+    text(300, 490, "From your last 50 emails", 20, MUTED)
+
+    for left, name, on in ((30, "Safe Browsing", safe_browsing), (306, "VirusTotal", virustotal)):
+        draw.rounded_rectangle(scaled(left, 516, left + 264, 568), radius=26 * SCALE, fill=WHITE)
+        dot = ACCENTS["low_risk"] if on else TRACK
+        draw.ellipse(scaled(left + 22, 533, left + 40, 551), fill=dot)
+        text(left + 54, 542, f"{name} {'on' if on else 'off'}", 22, INK, anchor="lm")
+
+    pairs = [
+        (BLUE_TINT, BLUE),
+        (BLUE_TINT, INK),
+        (BLUE_TINT, MUTED),
+        (BLUE_TINT, WHITE),
+        (WHITE, BLUE),
+        (WHITE, INK),
+        (WHITE, MUTED),
+        (WHITE, TRACK),
+        (WHITE, ACCENTS["low_risk"]),
+        (WHITE, ACCENTS["suspicious"]),
+        (WHITE, ACCENTS["malicious"]),
+        (BLUE, WHITE),
+    ]
+    return _encode(image, HOME_SIZE, pairs)

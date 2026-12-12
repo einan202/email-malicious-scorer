@@ -230,7 +230,12 @@ var NOT_CONNECTED_ = { ok: false, message: 'Not connected yet.' };
 function checkBackend_(settings) {
   var response = callBackend_(settings, 'get', '/api/v1/status');
   if (!response.ok) return { ok: false, message: response.error };
-  return { ok: true, checks: response.data.checks || {} };
+  return {
+    ok: true,
+    checks: response.data.checks || {},
+    recent: response.data.recent,
+    banner: String(response.data.banner || ''),
+  };
 }
 
 function icon_(name) {
@@ -344,29 +349,10 @@ function buildErrorCard_(error) {
     .build();
 }
 
-function statusRow_(label, value, good) {
-  return CardService.newDecoratedText()
-    .setStartIcon(icon_(good ? 'check_circle' : 'cancel'))
-    .setTopLabel(label)
-    .setText(colored_(good ? COLORS.safe : COLORS.muted, '<b>' + value + '</b>'))
-    .setWrapText(true);
-}
-
-/** One short row per fact, so the text stays readable in right-to-left Gmail. */
-function buildSettingsCard_(state, url) {
-  var status = CardService.newCardSection();
-  if (state.ok) {
-    status.addWidget(statusRow_('Backend', 'Connected', true));
-    status.addWidget(statusRow_('Safe Browsing', state.checks.safe_browsing ? 'On' : 'Off', state.checks.safe_browsing));
-    status.addWidget(statusRow_('VirusTotal', state.checks.virustotal ? 'On' : 'Off', state.checks.virustotal));
-  } else {
-    status.addWidget(CardService.newDecoratedText()
-      .setStartIcon(icon_('link_off'))
-      .setText(escapeCardText_(state.message))
-      .setWrapText(true));
-  }
-  var form = CardService.newCardSection()
+function connectionForm_(url, collapsed) {
+  return CardService.newCardSection()
     .setHeader('Backend connection')
+    .setCollapsible(collapsed)
     .addWidget(CardService.newTextInput()
       .setFieldName('backendUrl')
       .setTitle('Backend address')
@@ -377,11 +363,49 @@ function buildSettingsCard_(state, url) {
       .setHint('Leave empty to keep the saved key'))
     .addWidget(CardService.newButtonSet().addButton(filledButton_(
       'Save and test', COLORS.action, CardService.newAction().setFunctionName('onSaveSettings'))));
+}
+
+/** The home screen. The graphic holds the status; without it, one short row per fact. */
+function buildSettingsCard_(state, url) {
+  var top = CardService.newCardSection();
+  if (state.ok) {
+    var recent = state.recent;
+    // Say nothing rather than "0 checked" when the backend could not count.
+    var summary = recent ? 'Last 50 emails: ' + recent.checked + ' checked, ' + recent.suspicious +
+      ' suspicious, ' + recent.malicious + ' malicious. ' : '';
+    if (String(state.banner || '').indexOf('data:image/png;base64,') === 0) {
+      top.addWidget(CardService.newImage()
+        .setImageUrl(state.banner)
+        .setAltText('Connected. ' + summary + 'Safe Browsing ' +
+          (state.checks.safe_browsing ? 'on' : 'off') + ', VirusTotal ' +
+          (state.checks.virustotal ? 'on' : 'off') + '.'));
+    } else {
+      top.addWidget(statusRow_('Backend', 'Connected', true));
+      top.addWidget(statusRow_('Safe Browsing', state.checks.safe_browsing ? 'On' : 'Off', state.checks.safe_browsing));
+      top.addWidget(statusRow_('VirusTotal', state.checks.virustotal ? 'On' : 'Off', state.checks.virustotal));
+      if (summary) top.addWidget(CardService.newTextParagraph().setText(ltr_(summary)));
+    }
+    top.addWidget(CardService.newButtonSet().addButton(filledButton_(
+      'Recent scans', COLORS.action, CardService.newAction().setFunctionName('onShowHistory'))));
+  } else {
+    top.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_('link_off'))
+      .setText(escapeCardText_(state.message))
+      .setWrapText(true));
+  }
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle(state.ok ? 'Ready to check email' : 'Set up'))
-    .addSection(status)
-    .addSection(form)
+    .setHeader(CardService.newCardHeader().setTitle(state.ok ? 'Email Risk Scorer' : 'Set up'))
+    .addSection(top)
+    .addSection(connectionForm_(url, state.ok))
     .build();
+}
+
+function statusRow_(label, value, good) {
+  return CardService.newDecoratedText()
+    .setStartIcon(icon_(good ? 'check_circle' : 'cancel'))
+    .setTopLabel(label)
+    .setText(colored_(good ? COLORS.safe : COLORS.muted, '<b>' + value + '</b>'))
+    .setWrapText(true);
 }
 
 function buildTextCard_(title, text) {

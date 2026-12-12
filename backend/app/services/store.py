@@ -121,6 +121,21 @@ class Store:
                 (profile, profile, HISTORY_LIMIT),
             )
 
+    def recent_counts(self, profile: str) -> dict[str, int]:
+        """How many of the stored scans there are, and how many were flagged."""
+        with self._connect() as db:
+            rows = dict(
+                db.execute(
+                    "SELECT verdict, COUNT(*) FROM history WHERE profile = ? GROUP BY verdict",
+                    (profile,),
+                ).fetchall()
+            )
+        return {
+            "checked": sum(rows.values()),
+            "suspicious": rows.get("suspicious", 0),
+            "malicious": rows.get("malicious", 0),
+        }
+
     def history(self, profile: str, limit: int = 20) -> list[dict[str, object]]:
         with self._connect() as db:
             rows = db.execute(
