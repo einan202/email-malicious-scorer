@@ -39,38 +39,33 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 - One shared API key, so there is no per-user identity.
 - Apps Script cannot set a request timeout, so a hung backend ends in Gmail's own error after 30 seconds.
 
-### Backend Installation
+### Run the backend
 
-You need [Docker](https://www.docker.com/).
+Docker is the only thing to install: Python and the libraries come with the image.
 
-1. **Clone the repository:**
+**Get the code and create your settings file**
 
-   ```bash
-   git clone https://github.com/einan202/email-malicious-scorer.git
-   cd email-malicious-scorer
-   ```
+```bash
+git clone https://github.com/einan202/email-malicious-scorer.git
+cd email-malicious-scorer
+cp backend/.env.example backend/.env
+```
 
-2. **Configure environment variables.** Copy the example file:
+**Fill in `backend/.env`** (no quotes or spaces around the values):
 
-   ```bash
-   cp backend/.env.example backend/.env
-   ```
+| Variable | Needed? | What to put |
+| --- | --- | --- |
+| `BACKEND_API_KEY` | Yes | A secret of your own, 32 characters or more. `openssl rand -hex 32` makes one. |
+| `SAFE_BROWSING_API_KEY` | Optional | A Google Cloud API key with Safe Browsing enabled. |
+| `VIRUSTOTAL_API_KEY` | Optional | The API key from your VirusTotal profile. |
 
-   Then edit `backend/.env`. The backend key is required: use any random string of 32 or more characters, for example from `openssl rand -hex 32`. The provider keys are optional.
+**Start it**
 
-   ```ini
-   BACKEND_API_KEY=your_random_backend_key
-   SAFE_BROWSING_API_KEY=your_safe_browsing_key
-   VIRUSTOTAL_API_KEY=your_virustotal_key
-   ```
+```bash
+docker compose up --build -d --wait
+```
 
-3. **Start the server.** Docker installs the dependencies; the SQLite database is created on startup.
-
-   ```bash
-   docker compose up --build -d --wait
-   ```
-
-   Once it is running, open `http://localhost:8000/docs` to browse and try the API. `docker compose down` stops the server and keeps your blocklist and history.
+The command returns once the server is healthy. You can browse and try the API at `http://localhost:8000/docs`. `docker compose down` stops it and keeps your blocklist and history.
 
 ### Gmail Add-on Setup (Frontend)
 
