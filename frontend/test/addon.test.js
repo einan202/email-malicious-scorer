@@ -213,3 +213,12 @@ test('the home screen shows the graphic, offers history and folds the settings a
   assert.match(texts.join('\n'), /4 checked, 1 suspicious, 2 malicious/);
   assert.ok(!texts.includes('VirusTotal'), 'status rows are part of the graphic');
 });
+
+test('totals that the backend did not send are not shown as zero', () => {
+  const body = { status: 'ok', checks: { safe_browsing: true, virustotal: true }, recent: null };
+  const { context, texts } = load({ body });
+  context.onHomepage();
+
+  assert.ok(texts.includes('Recent scans'));
+  assert.doesNotMatch(texts.join('\n'), /checked, /);
+});

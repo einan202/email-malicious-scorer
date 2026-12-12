@@ -1,6 +1,8 @@
 import base64
+import sqlite3
 from io import BytesIO
 
+import pytest
 from factories import scan_body, sender
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -35,3 +37,17 @@ def test_status_counts_this_users_scans(client: TestClient, api_key: str) -> Non
 
     assert status["recent"] == {"checked": 2, "suspicious": 0, "malicious": 1}
     assert decode(status["banner"]).size == HOME_SIZE
+
+
+def test_a_broken_history_does_not_look_like_a_broken_connection(
+    client: TestClient, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object) -> dict:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr("app.services.store.Store.recent_counts", fail)
+
+    response = client.get("/api/v1/status", headers={"x-api-key": api_key})
+
+    assert response.status_code == 200
+    assert (response.json()["recent"], response.json()["banner"]) == (None, None)
