@@ -43,17 +43,23 @@ You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone ht
    [ -f backend/.env ] || sed "s/^BACKEND_API_KEY=$/BACKEND_API_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env
    ```
 
-2. **Start the backend:**
+2. **Start the backend** and check it answers `{"status":"ok"}`:
 
    ```bash
-   docker compose up --build -d
+   docker compose up --build -d --wait
    ```
 
-3. **Expose it to Gmail:**
+   ```bash
+   curl http://127.0.0.1:8000/health
+   ```
+
+3. **Expose it to Gmail.** The first time only, create a free ngrok account and run the `ngrok config add-authtoken` command shown on its dashboard. Then start the tunnel, leave it running, and copy its `https://` address:
 
    ```bash
    ngrok http 8000
    ```
+
+To stop, press Ctrl+C in the ngrok terminal and run `docker compose down`. The blocklist and history are kept. To start again, repeat the commands in steps 2 and 3; the add-on keeps its settings while the ngrok address stays the same.
 
 ### Running Frontend (Apps Script)
 
@@ -69,8 +75,12 @@ To run the frontend UI directly inside your Gmail inbox, you must deploy the Goo
 4. **Install a test deployment**
    - Go to **Deploy** → **Test deployments**. Select **Google Workspace Add-on** as the type, then click **Install**.
 5. **Connect it in Gmail**
-   - Open an email, click **Email Risk Scorer** in the right sidebar, and authorize it.
-   - Enter the ngrok `https://` address and your `BACKEND_API_KEY`, then click **Save and test**.
+   - Open an email, click **Email Risk Scorer** in the right sidebar, and authorize it with **all** permissions selected.
+   - Enter the ngrok `https://` address and your `BACKEND_API_KEY`, then click **Save and test**. On macOS this copies the key:
+
+     ```bash
+     grep '^BACKEND_API_KEY=' backend/.env | cut -d= -f2 | tr -d '\n' | pbcopy
+     ```
 
 ### More documentation
 
