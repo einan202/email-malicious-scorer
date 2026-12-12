@@ -40,15 +40,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Create a throwaway key
+        run: sed "s/^BACKEND_API_KEY=$/BACKEND_API_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env
       - name: Tests in the container, without network
-        run: |
-          docker build --target test -t backend:test backend
-          docker run --rm --network none backend:test
+        run: docker compose run --rm --build tests
       - name: The server starts and stays up
         run: |
-          docker build -t backend:run backend
-          docker run -d --name backend -e BACKEND_API_KEY="$(openssl rand -hex 24)" \
-            -p 127.0.0.1:8000:8000 backend:run
-          curl --fail --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health
-          test "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' backend)" = "true 0"
-          ! docker logs backend 2>&1 | grep -i traceback
+          docker compose up --build --detach --wait backend
+          curl --fail http://127.0.0.1:8000/health
+          set -a && . backend/.env && set +a
+          curl --fail -X POST http://127.0.0.1:8000/api/v1/scan \
+            -H "x-api-key: $BACKEND_API_KEY" -H 'content-type: application/json' \
+            -d '{"message_id":"ci","sender":{"email":"a@example.org","domain":"example.org"}}'
+          test "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q backend)")" = "0"
+          ! docker compose logs backend | grep -i traceback
