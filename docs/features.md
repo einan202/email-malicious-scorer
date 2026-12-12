@@ -1,0 +1,32 @@
+# Features, privacy and limitations
+
+## Features
+
+- **Email analysis:** Gmail's own SPF, DKIM and DMARC results; sender tricks (lookalike domains, brand impersonation, different Reply-To); deceptive links; risky attachments; urgency, password and payment wording.
+- **Reputation:** known-bad links and files are marked malicious.
+- **Explainable result:** score, verdict, advice and the points each signal added.
+- **Personal blocklist:** block or unblock a sender from the card. Domains can be blocked through the API.
+- **Scan history:** recent scans, one entry per message.
+- **Settings:** connect the backend from the add-on and see which reputation checks are on.
+- **Failure handling:** a failed lookup shows "partly checked"; an unreachable backend shows "Could not check this email", never "Low risk".
+
+## Backend endpoints
+
+All except `/health` need the `x-api-key` header: `GET /health`, `GET /api/v1/status`, `POST /api/v1/scan`, `GET|POST /api/v1/blocklist`, `DELETE /api/v1/blocklist/{value}`, `GET /api/v1/history`.
+
+## Privacy
+
+- The backend receives the sender, subject, up to 5,000 characters of body text, links without query strings, and attachment names, types and hashes. File contents stay in Gmail.
+- History stores the message ID, time, score, verdict and reasons. It does not store the subject or body.
+- Google and VirusTotal receive only public links (no query strings) and file hashes.
+
+## Known limitations
+
+- Runs locally; the add-on stops working when the backend or ngrok is off.
+- Automated tests use fake Google services and fake reputation providers, not the real ones.
+- A new phishing page that no provider lists is caught only by the local rules.
+- Link paths are sent to Google and VirusTotal, and a path can carry a reset or unsubscribe token.
+- Newsletter tracking links whose text shows another domain are flagged as mismatches.
+- VirusTotal checks at most 4 items per scan.
+- Attachment contents are not analyzed, only names, types and hashes.
+- The add-on allows ngrok domains only; another host needs a manifest change.

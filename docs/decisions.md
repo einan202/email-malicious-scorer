@@ -50,3 +50,13 @@
 **Alternatives not chosen.** An unbounded sum (hard to read), severity tiers (coarse), a trained model (no labelled data, hard to explain).
 
 **Known limits.** Link paths (not query strings) are sent to Google and VirusTotal, and a path can carry a reset or unsubscribe token. Newsletter tracking links whose text shows another domain are flagged as mismatches. VirusTotal checks at most 4 items per scan.
+
+## Summary of the main trade-offs
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| Thin add-on, FastAPI backend | Provider keys stay on the server; logic is testable | A server and a tunnel to run |
+| One shared API key, no default | Simple, and nothing secret is committed | No per-user identity; a Google ID token would be the next step |
+| Hand-weighted rules | Every point can be explained | False positives and misses |
+| Send as little as possible | Query strings and bodies hold secrets | Less exact link matching |
+| SQLite | No database to set up | One server only |
