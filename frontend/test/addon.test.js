@@ -171,3 +171,17 @@ test('each reputation check has its own status row', () => {
   const values = texts.map((text) => (/<b>(.*)<\/b>/.exec(text) || [])[1]).filter(Boolean);
   assert.deepEqual(values, ['Connected', 'On', 'Off']);
 });
+
+test('a banner from the backend replaces the text score, and only a PNG is accepted', () => {
+  const base = { score: 50, verdict: 'suspicious', reasons: [] };
+  const banner = 'data:image/png;base64,AAAA';
+  const good = load({ body: { ...base, banner } });
+  good.context.onGmailMessage(event);
+  assert.ok(good.texts.includes(banner));
+  assert.ok(!good.texts.includes('Risk score'));
+
+  const bad = load({ body: { ...base, banner: 'https://evil.example/x.png' } });
+  bad.context.onGmailMessage(event);
+  assert.ok(!bad.texts.includes('https://evil.example/x.png'));
+  assert.ok(bad.texts.includes('Risk score'));
+});
