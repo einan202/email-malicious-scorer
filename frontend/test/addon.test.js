@@ -44,6 +44,7 @@ function load({ status = 200, body = {}, properties } = {}) {
       },
     },
     Utilities: {},
+    console: { error() {} },
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), context);
@@ -99,4 +100,14 @@ test('blocking asks first, then calls the backend', () => {
   context.onBlockSender(action);
   assert.equal(requests[0].url, 'https://a.ngrok-free.dev/api/v1/blocklist');
   assert.equal(JSON.parse(requests[0].options.payload).value, 'bad@evil.net');
+});
+
+test('a failed connection says why', () => {
+  const { context, texts } = load();
+  context.UrlFetchApp.fetch = () => {
+    throw new Error('You do not have permission to call UrlFetchApp.fetch');
+  };
+  context.onGmailMessage(event);
+
+  assert.match(texts.join('\n'), /do not have permission/);
 });

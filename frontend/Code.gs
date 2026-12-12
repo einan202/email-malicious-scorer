@@ -191,7 +191,10 @@ function callBackend_(settings, method, path, body) {
     }
     return { ok: true, data: JSON.parse(response.getContentText()) };
   } catch (error) {
-    return { ok: false, error: 'The backend could not be reached. Is it running, and is ngrok up?' };
+    // The message says what failed (permission, address list, network). It does not hold the key.
+    console.error(error);
+    var detail = String((error && error.message) || error).slice(0, 300);
+    return { ok: false, error: 'The backend could not be reached: ' + detail + '.' };
   }
 }
 
