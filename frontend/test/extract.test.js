@@ -69,3 +69,42 @@ test('accepts only https backend addresses', () => {
   assert.equal(x.normalizeBackendUrl('http://a.ngrok-free.dev'), '');
   assert.equal(x.normalizeBackendUrl('https://user@evil.net'), '');
 });
+
+const urls = (html) => x.extractLinks(html, '').links.map((link) => link.url);
+
+test('protocol-relative and backslash links are normalized before cutting the query', () => {
+  assert.deepEqual(urls('<a href="//bad.example/x?t=1">x</a>'), ['https://bad.example/x']);
+  assert.deepEqual(urls('<a href="https://evil.example\\@paypal.com/">x</a>'), [
+    'https://evil.example/@paypal.com/',
+  ]);
+});
+
+test('crafted anchors do not hide the destination', () => {
+  const bad = 'https://evil.tk/login';
+  assert.deepEqual(urls(`<a data-href="https://paypal.com" href="${bad}">x</a>`), [bad]);
+  assert.deepEqual(urls(`<a title="a>b" href="${bad}">x</a>`), [bad]);
+  assert.deepEqual(urls(`<a href="${bad}">never closed`), [bad]);
+});
+
+test('control characters and broken surrogates are removed', () => {
+  const html = '<a href="https://e.org/&#1;&#xDC00;a">t&#xD800;</a>';
+  assert.deepEqual(x.extractLinks(html, '').links, [{ url: 'https://e.org/a', text: 't' }]);
+});
+
+test('text inside comments or addresses cannot change the authentication result', () => {
+  const header =
+    'Authentication-Results: mx.google.com; spf=pass (domain of dmarc=pass@evil.com) ' +
+    'smtp.mailfrom="a;dmarc=pass"@evil.com; dmarc=fail header.from=bank.com\r\n\r\n';
+  assert.equal(x.parseAuthentication(header).dmarc, 'fail');
+});
+
+test('a risky link survives padding with harmless ones', () => {
+  const padding = Array.from({ length: 60 }, (_, i) => `<a href="https://e.org/${i}">x</a>`);
+  const html = padding.join('') + '<a href="http://192.0.2.7/">paypal.com</a>';
+  assert.ok(urls(html).includes('http://192.0.2.7/'));
+});
+
+test('risky file names are recognised so they are sent first', () => {
+  assert.equal(x.isRiskyFile('invoice.pdf.exe'), true);
+  assert.equal(x.isRiskyFile('photo.jpg'), false);
+});
