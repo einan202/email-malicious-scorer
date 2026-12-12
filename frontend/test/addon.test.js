@@ -1,0 +1,91 @@
+// Runs Code.gs with fake Google services and a fake backend.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function load({ status = 200, body = {}, properties } = {}) {
+  const requests = [];
+  const texts = [];
+  const builder = () => {
+    const proxy = new Proxy({}, {
+      get: (_, name) => (...args) => {
+        if (typeof args[0] === 'string') texts.push(args[0]);
+        return name === 'build' ? { texts } : proxy;
+      },
+    });
+    return proxy;
+  };
+  const store = properties || { BACKEND_BASE_URL: 'https://a.ngrok-free.dev', BACKEND_API_KEY: 'k' };
+  const message = {
+    getFrom: () => 'Alice <alice@example.org>',
+    getReplyTo: () => '',
+    getSubject: () => 'Hi',
+    getPlainBody: () => 'Hello',
+    getBody: () => '<p>Hello</p>',
+    getRawContent: () => 'Subject: Hi\r\n\r\nHello',
+    getAttachments: () => [],
+  };
+  const context = {
+    CardService: new Proxy({ TextButtonStyle: {} }, { get: (t, n) => t[n] || (() => builder()) }),
+    PropertiesService: {
+      getUserProperties: () => ({
+        getProperty: (key) => store[key] || null,
+        setProperties: (values) => Object.assign(store, values),
+      }),
+      getScriptProperties: () => ({ getProperty: () => null }),
+    },
+    GmailApp: { setCurrentMessageAccessToken() {}, getMessageById: () => message },
+    UrlFetchApp: {
+      fetch: (url, options) => {
+        requests.push({ url, options });
+        return { getResponseCode: () => status, getContentText: () => JSON.stringify(body) };
+      },
+    },
+    Utilities: {},
+  };
+  vm.createContext(context);
+  for (const file of ['extract.js', 'Code.gs']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
+  }
+  return { context, requests, texts };
+}
+
+const event = { gmail: { accessToken: 't', messageId: 'm1' } };
+
+test('sends the email to the configured backend and shows the verdict', () => {
+  const result = {
+    score: 45,
+    verdict: 'suspicious',
+    partial: false,
+    reasons: [{ message: '<b>Replies</b> differ', points: 15 }],
+  };
+  const { context, requests, texts } = load({ body: result });
+  context.onGmailMessage(event);
+
+  assert.equal(requests[0].url, 'https://a.ngrok-free.dev/api/v1/scan');
+  assert.equal(requests[0].options.headers['x-api-key'], 'k');
+  assert.equal(requests[0].options.followRedirects, false);
+  assert.equal(JSON.parse(requests[0].options.payload).message_id, 'm1');
+  const shown = texts.join('\n');
+  assert.match(shown, /Suspicious/);
+  assert.match(shown, /45/);
+  assert.match(shown, /&lt;b&gt;Replies/);
+});
+
+test('a backend error is never shown as low risk', () => {
+  const { context, texts } = load({ status: 500 });
+  context.onGmailMessage(event);
+
+  assert.match(texts.join('\n'), /Could not check this email/);
+  assert.doesNotMatch(texts.join('\n'), /Low risk/);
+});
+
+test('without settings it asks to connect and sends nothing', () => {
+  const { context, requests, texts } = load({ properties: {} });
+  context.onGmailMessage(event);
+
+  assert.equal(requests.length, 0);
+  assert.match(texts.join('\n'), /Backend URL/);
+});
