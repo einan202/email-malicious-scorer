@@ -33,5 +33,21 @@ services:
       target: test
     network_mode: none
 
+  # Calls the real Safe Browsing and VirusTotal APIs with the keys in backend/.env.
+  live-tests:
+    profiles: [live]
+    build:
+      context: ./backend
+      target: test
+    env_file: ./backend/.env
+    environment:
+      RUN_LIVE_TESTS: "1"
+      LIVE_RATE_FILE: /state/virustotal-calls.json
+    command: ["python", "-m", "pytest", "-v", "-p", "no:cacheprovider", "-m", "live"]
+    volumes:
+      # Remembers recent calls, so running the tests again still respects the quota.
+      - live-test-state:/state
+
 volumes:
   scorer-data:
+  live-test-state:

@@ -11,5 +11,6 @@ pythonpath = ["."]
 addopts = "--strict-markers --strict-config"
 markers = [
     "integration: runs a real server on a local port (no external network)",
+    "live: calls the real reputation providers; skipped unless RUN_LIVE_TESTS=1",
 ]
 filterwarnings = ["error"]
