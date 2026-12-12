@@ -43,7 +43,7 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 
 You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone https://github.com/einan202/email-malicious-scorer.git && cd email-malicious-scorer`, and run these from that folder.
 
-1. **Create the settings file** with a random key, then optionally add the provider keys to `backend/.env`:
+1. **Create the settings file.** A fresh clone has only `backend/.env.example`. This command copies it to `backend/.env` and fills in a random backend key; if `.env` already exists, it is left unchanged. Then optionally add the provider keys to `backend/.env`:
 
    ```bash
    if [ -f backend/.env ]; then echo "backend/.env already exists, keeping it"; else sed "s/^BACKEND_API_KEY=$/BACKEND_API_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env && echo "created backend/.env"; fi
