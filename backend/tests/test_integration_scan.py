@@ -2,6 +2,7 @@
 
 import httpx2
 import pytest
+from factories import scan_body, sender
 
 pytestmark = pytest.mark.integration
 
@@ -15,15 +16,15 @@ def scan(base_url: str, api_key: str, body: dict) -> httpx2.Response:
 def test_clean_and_suspicious_messages_get_different_verdicts(
     live_server: str, api_key: str
 ) -> None:
-    clean = scan(live_server, api_key, {"sender_domain": "example.org"}).json()
+    clean = scan(live_server, api_key, scan_body()).json()
     suspicious = scan(
         live_server,
         api_key,
-        {
-            "sender_domain": "paypa1.com",
-            "reply_to_domain": "example.net",
-            "links": [{"displayed_host": "paypal.com", "target_host": "192.0.2.7"}],
-        },
+        scan_body(
+            sender=sender("paypa1.com"),
+            reply_to_domain="example.net",
+            urls=[{"url": "http://192.0.2.7/", "text": "paypal.com"}],
+        ),
     ).json()
 
     assert (clean["score"], clean["verdict"]) == (0, "low_risk")
@@ -32,12 +33,12 @@ def test_clean_and_suspicious_messages_get_different_verdicts(
 
 
 def test_wrong_key_is_rejected_over_http(live_server: str) -> None:
-    assert scan(live_server, "wrong", {"sender_domain": "example.org"}).status_code == 401
+    assert scan(live_server, "wrong", scan_body()).status_code == 401
 
 
 def test_server_stays_healthy_after_bad_requests(live_server: str, api_key: str) -> None:
-    assert scan(live_server, api_key, {"sender_domain": "not a host"}).status_code == 422
-    oversized = {"sender_domain": "example.org", "links": ["x" * 70_000]}
+    assert scan(live_server, api_key, {"message_id": "only"}).status_code == 422
+    oversized = scan_body(subject="x" * 300_000)
     assert scan(live_server, api_key, oversized).status_code == 413
 
     assert httpx2.get(f"{live_server}/health", timeout=5).json() == {"status": "ok"}
