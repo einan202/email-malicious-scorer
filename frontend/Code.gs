@@ -25,8 +25,75 @@ function onGmailMessage(e) {
   }
   GmailApp.setCurrentMessageAccessToken(gmail.accessToken);
   var message = GmailApp.getMessageById(gmail.messageId);
-  var response = callBackend_(settings, 'post', '/api/v1/scan', readMessage_(message, gmail.messageId));
-  return response.ok ? buildResultCard_(response.data) : buildErrorCard_(response.error);
+  var request = readMessage_(message, gmail.messageId);
+  var response = callBackend_(settings, 'post', '/api/v1/scan', request);
+  return response.ok
+    ? buildResultCard_(response.data, request.sender.email)
+    : buildErrorCard_(response.error);
+}
+
+function onConfirmBlock(e) {
+  var sender = e.commonEventObject.parameters.sender;
+  var section = CardService.newCardSection()
+    .addWidget(CardService.newTextParagraph()
+      .setText('Every email from <b>' + escapeCardText_(sender) + '</b> will be marked malicious.'))
+    .addWidget(CardService.newTextButton()
+      .setText('Block this address')
+      .setOnClickAction(senderAction_('onBlockSender', sender)));
+  return pushCard_(CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Block sender?'))
+    .addSection(section)
+    .build());
+}
+
+function onBlockSender(e) {
+  var sender = e.commonEventObject.parameters.sender;
+  var response = callBackend_(loadSettings_(), 'post', '/api/v1/blocklist', { value: sender });
+  return notify_(response.ok ? 'Blocked. Reopen the email to see the new verdict.' : response.error);
+}
+
+function onUnblockSender(e) {
+  var sender = e.commonEventObject.parameters.sender;
+  var path = '/api/v1/blocklist/' + encodeURIComponent(sender);
+  var response = callBackend_(loadSettings_(), 'delete', path);
+  return notify_(response.ok ? 'Unblocked. Reopen the email.' : response.error);
+}
+
+function onShowHistory() {
+  var response = callBackend_(loadSettings_(), 'get', '/api/v1/history?limit=10');
+  if (!response.ok) return pushCard_(buildErrorCard_(response.error));
+  var section = CardService.newCardSection();
+  response.data.forEach(function (item) {
+    var verdict = VERDICTS[item.verdict] || { title: item.verdict };
+    section.addWidget(CardService.newDecoratedText()
+      .setTopLabel(String(item.scanned_at).slice(0, 16).replace('T', ' ') + ' UTC')
+      .setText(escapeCardText_(verdict.title + ' · ' + item.score + '/100'))
+      .setBottomLabel((item.reasons || [])[0] || 'No signals fired.')
+      .setWrapText(true));
+  });
+  if (!response.data.length) {
+    section.addWidget(CardService.newTextParagraph().setText('No scans yet.'));
+  }
+  return pushCard_(CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Recent scans'))
+    .addSection(section)
+    .build());
+}
+
+function senderAction_(name, sender) {
+  return CardService.newAction().setFunctionName(name).setParameters({ sender: sender });
+}
+
+function pushCard_(card) {
+  return CardService.newActionResponseBuilder()
+    .setNavigation(CardService.newNavigation().pushCard(card))
+    .build();
+}
+
+function notify_(text) {
+  return CardService.newActionResponseBuilder()
+    .setNotification(CardService.newNotification().setText(text))
+    .build();
 }
 
 function onSaveSettings(e) {
@@ -108,7 +175,10 @@ function callBackend_(settings, method, path, body) {
     var response = UrlFetchApp.fetch(settings.url + path, options);
     var code = response.getResponseCode();
     if (code === 401) return { ok: false, error: 'The backend rejected the key.' };
-    if (code !== 200) return { ok: false, error: 'The backend answered with status ' + code + '.' };
+    if (code === 204) return { ok: true, data: null };
+    if (code !== 200 && code !== 201) {
+      return { ok: false, error: 'The backend answered with status ' + code + '.' };
+    }
     return { ok: true, data: JSON.parse(response.getContentText()) };
   } catch (error) {
     return { ok: false, error: 'The backend could not be reached. Is it running, and is ngrok up?' };
@@ -123,7 +193,7 @@ function checkBackend_(settings) {
     '. VirusTotal: ' + (checks.virustotal ? 'on' : 'off') + '.';
 }
 
-function buildResultCard_(result) {
+function buildResultCard_(result, sender) {
   var verdict = VERDICTS[result.verdict];
   if (!verdict || typeof result.score !== 'number') {
     return buildErrorCard_('The backend sent an unexpected answer.');
@@ -142,6 +212,15 @@ function buildResultCard_(result) {
   });
   summary.addWidget(CardService.newTextParagraph()
     .setText(reasons.length ? '<b>Why</b><br>' + reasons.join('<br>') : 'No signals fired.'));
+
+  var blocked = (result.reasons || []).some(function (r) { return r.code === 'blocked_sender'; });
+  summary.addWidget(CardService.newButtonSet()
+    .addButton(CardService.newTextButton()
+      .setText(blocked ? 'Unblock sender' : 'Block sender')
+      .setOnClickAction(senderAction_(blocked ? 'onUnblockSender' : 'onConfirmBlock', sender)))
+    .addButton(CardService.newTextButton()
+      .setText('History')
+      .setOnClickAction(CardService.newAction().setFunctionName('onShowHistory'))));
 
   return CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader().setTitle(verdict.title))

@@ -89,3 +89,16 @@ test('without settings it asks to connect and sends nothing', () => {
   assert.equal(requests.length, 0);
   assert.match(texts.join('\n'), /Backend URL/);
 });
+
+test('blocking asks first, then calls the backend', () => {
+  const { context, requests, texts } = load();
+  const action = { commonEventObject: { parameters: { sender: 'bad@evil.net' } } };
+
+  context.onConfirmBlock(action);
+  assert.equal(requests.length, 0);
+  assert.match(texts.join('\n'), /bad@evil\.net/);
+
+  context.onBlockSender(action);
+  assert.equal(requests[0].url, 'https://a.ngrok-free.dev/api/v1/blocklist');
+  assert.equal(JSON.parse(requests[0].options.payload).value, 'bad@evil.net');
+});
