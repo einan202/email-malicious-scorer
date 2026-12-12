@@ -70,3 +70,8 @@ def test_startup_requires_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BACKEND_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="Set BACKEND_API_KEY"), TestClient(app):
         pass
+
+
+def test_status_needs_the_key(client: TestClient, api_key: str) -> None:
+    assert client.get("/api/v1/status").status_code == 401
+    assert client.get("/api/v1/status", headers={"x-api-key": api_key}).status_code == 200
