@@ -5,9 +5,9 @@ var MAX_HASHED_FILES = 5;
 var MAX_LISTED_FILES = 20;
 var MAX_HASHED_BYTES = 10 * 1024 * 1024;
 var VERDICTS = {
-  low_risk: { title: '✅ Low risk', color: '#188038', advice: 'No strong warning signs were found. Stay careful.' },
-  suspicious: { title: '⚠️ Suspicious', color: '#b06000', advice: 'Do not click links until you check with the sender another way.' },
-  malicious: { title: '🛑 Malicious', color: '#d93025', advice: 'Do not click, open or reply. Report it with Gmail’s "Report phishing".' },
+  low_risk: { title: '\u2705 Low risk', color: '#188038', advice: 'No strong warning signs were found. Stay careful.' },
+  suspicious: { title: '\u26a0\ufe0f Suspicious', color: '#b06000', advice: 'Do not click links until you check with the sender another way.' },
+  malicious: { title: '\ud83d\uded1 Malicious', color: '#d93025', advice: 'Do not click, open or reply. Report it with Gmail\u2019s "Report phishing".' },
 };
 
 function onHomepage() {
@@ -72,7 +72,7 @@ function onShowHistory() {
     var verdict = VERDICTS[item.verdict] || { title: item.verdict };
     section.addWidget(CardService.newDecoratedText()
       .setTopLabel(String(item.scanned_at).slice(0, 16).replace('T', ' ') + ' UTC')
-      .setText(escapeCardText_(verdict.title + ' · ' + item.score + '/100'))
+      .setText(escapeCardText_(verdict.title + ' \u00b7 ' + item.score + '/100'))
       .setBottomLabel((item.reasons || [])[0] || 'No signals fired.')
       .setWrapText(true));
   });
@@ -202,7 +202,7 @@ function checkBackend_(settings) {
   var response = callBackend_(settings, 'get', '/api/v1/status');
   if (!response.ok) return response.error;
   var checks = response.data.checks || {};
-  return '✅ Connected. Safe Browsing: ' + (checks.safe_browsing ? 'on' : 'off') +
+  return '\u2705 Connected. Safe Browsing: ' + (checks.safe_browsing ? 'on' : 'off') +
     '. VirusTotal: ' + (checks.virustotal ? 'on' : 'off') + '.';
 }
 
@@ -221,7 +221,7 @@ function buildResultCard_(result, sender) {
       .setText('<b>Partial analysis:</b> some parts of this email were not checked.'));
   }
   var reasons = (result.reasons || []).map(function (reason) {
-    return '• ' + escapeCardText_(reason.message) + ' (+' + Number(reason.points) + ')';
+    return '\u2022 ' + escapeCardText_(reason.message) + ' (+' + Number(reason.points) + ')';
   });
   summary.addWidget(CardService.newTextParagraph()
     .setText(reasons.length ? '<b>Why</b><br>' + reasons.join('<br>') : 'No signals fired.'));
@@ -243,7 +243,7 @@ function buildResultCard_(result, sender) {
 }
 
 function buildErrorCard_(error) {
-  return buildTextCard_('❔ Could not check this email', escapeCardText_(error) + ' Treat the email with care.');
+  return buildTextCard_('\u2754 Could not check this email', escapeCardText_(error) + ' Treat the email with care.');
 }
 
 function buildSettingsCard_(status, url) {
@@ -251,7 +251,7 @@ function buildSettingsCard_(status, url) {
     .addWidget(CardService.newTextParagraph().setText(escapeCardText_(status)))
     .addWidget(CardService.newTextInput()
       .setFieldName('backendUrl')
-      .setTitle('Backend URL (https://…ngrok…)')
+      .setTitle('Backend URL (https://\u2026ngrok\u2026)')
       .setValue(url || ''))
     .addWidget(CardService.newTextInput()
       .setFieldName('backendKey')
