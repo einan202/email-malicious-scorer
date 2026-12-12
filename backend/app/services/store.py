@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS history (
 """
 
 
+def normalize_address(address: str) -> str:
+    local, at, host = address.strip().lower().rpartition("@")
+    return f"{local}{at}{normalize_host(host)}" if at else host
+
+
 def normalize_entry(value: str) -> str:
     """A lower-cased address or domain that is safe to block, or ValueError."""
     local, at, host = value.strip().lower().rpartition("@")
@@ -76,7 +81,10 @@ class Store:
 
     def unblock(self, profile: str, value: str) -> None:
         with self._connect() as db:
-            db.execute("DELETE FROM blocklist WHERE profile = ? AND value = ?", (profile, value))
+            db.execute(
+                "DELETE FROM blocklist WHERE profile = ? AND value = ?",
+                (profile, normalize_address(value)),
+            )
 
     def blocklist(self, profile: str) -> list[str]:
         with self._connect() as db:
@@ -85,14 +93,16 @@ class Store:
             )
             return [value for (value,) in rows]
 
-    def is_blocked(self, profile: str, address: str, domain: str) -> bool:
-        address = address.strip().lower()
-        hosts = [normalize_host(domain), normalize_host(address.rpartition("@")[2])]
-        return any(
-            value == address
-            or ("@" not in value and any(h == value or h.endswith(f".{value}") for h in hosts))
+    def matching(self, profile: str, address: str, domain: str) -> list[str]:
+        """The blocklist entries that apply to this sender."""
+        address = normalize_address(address)
+        hosts = [normalize_host(domain), address.rpartition("@")[2]]
+        return [
+            value
             for value in self.blocklist(profile)
-        )
+            if value == address
+            or ("@" not in value and any(h == value or h.endswith(f".{value}") for h in hosts))
+        ]
 
     def record(
         self, profile: str, message_id: str, score: int, verdict: str, reasons: list[str]

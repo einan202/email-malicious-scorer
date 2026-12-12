@@ -46,7 +46,7 @@ class ScanRequest(EvidenceModel):
     subject: Annotated[str, Field(max_length=500)] = ""
     body_text: Annotated[str, Field(max_length=5000)] = ""
     urls: list[LinkEvidence] = Field(default_factory=list, max_length=50)
-    attachments: list[AttachmentEvidence] = Field(default_factory=list, max_length=5)
+    attachments: list[AttachmentEvidence] = Field(default_factory=list, max_length=20)
     authentication: AuthenticationEvidence = Field(default_factory=AuthenticationEvidence)
     partial: bool = False
 

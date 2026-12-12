@@ -11,7 +11,7 @@ import httpx2
 
 from app.core.config import ProviderSettings
 from app.schemas import Reason
-from app.services.parsing import is_ip_literal, normalize_host
+from app.services.parsing import as_browser_reads, is_ip_literal, normalize_host
 
 MAX_VIRUSTOTAL_LOOKUPS = 4  # the free tier allows 4 requests per minute
 REQUEST_TIMEOUT = 3.0
@@ -33,7 +33,7 @@ class IntelResult:
 def public_url(url: str) -> str | None:
     """The part of a link that is safe to share, or None for private and non-web links."""
     try:
-        parts = urlsplit(url.strip())
+        parts = urlsplit(as_browser_reads(url))
         host = normalize_host(parts.hostname or "")
         port = f":{parts.port}" if parts.port else ""
     except ValueError:
@@ -90,15 +90,18 @@ class Intel:
         return result
 
     def _check_safe_browsing(self, urls: list[str], result: IntelResult) -> None:
+        # Hits are kept here: the cache may be cleared before the answer is built.
+        hits = {url for url in urls if self._cached(f"sb:{url}")}
         unknown = [url for url in urls if self._cached(f"sb:{url}") is None]
         try:
             if unknown:
                 matched = self._ask_safe_browsing(unknown)
+                hits.update(url for url in unknown if url in matched)
                 for url in unknown:
                     self._remember(f"sb:{url}", int(url in matched))
         except ProviderError:
             result.partial = True
-        hosts = sorted({urlsplit(url).hostname or "" for url in urls if self._cached(f"sb:{url}")})
+        hosts = sorted({urlsplit(url).hostname or "" for url in hits})
         if hosts:
             result.reasons.append(
                 _reputation(
