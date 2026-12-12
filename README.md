@@ -23,7 +23,7 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 ### Features
 
 - Checks sender authentication, sender identity, links, attachments and wording.
-- Shows a 0–100 score: low risk (0–29), suspicious (30–69) or malicious (70–100), with reasons.
+- Shows a 0–100 score: low risk (0–29), suspicious (30–69) or malicious (70–100), as a colored ring with reasons.
 - Personal blocklist, scan history and backend settings in the add-on.
 
 ### Known limitations

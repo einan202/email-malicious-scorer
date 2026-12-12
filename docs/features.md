@@ -4,7 +4,7 @@
 
 - **Email analysis:** Gmail's own SPF, DKIM and DMARC results; sender tricks (lookalike domains, brand impersonation, different Reply-To); deceptive links; risky attachments; urgency, password and payment wording.
 - **Reputation:** known-bad links and files are marked malicious.
-- **Explainable result:** score, verdict, advice and the points each signal added.
+- **Explainable result:** a score ring with the verdict, advice, and an icon and points for each signal. The backend draws the ring as a PNG, because Gmail cards cannot be styled and follow the reader's text direction; without it the card shows the score as text.
 - **Personal blocklist:** block or unblock a sender from the card. Domains can be blocked through the API.
 - **Scan history:** recent scans, one entry per message.
 - **Settings:** connect the backend from the add-on and see which reputation checks are on.
