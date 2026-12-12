@@ -27,6 +27,15 @@ jobs:
       - run: pytest -m "not integration"
       - run: pytest -m integration
 
+  addon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node --test frontend/test/*.test.js
+
   docker:
     runs-on: ubuntu-latest
     steps:
