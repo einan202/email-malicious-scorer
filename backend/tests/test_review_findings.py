@@ -54,7 +54,8 @@ def test_block_then_unblock_uses_one_spelling(
     removed = client.delete(f"/api/v1/blocklist/{address}", headers=headers)
 
     assert removed.json() == {"still_blocked_by": []}
-    assert client.post("/api/v1/scan", headers=headers, json=body).json()["score"] == 0
+    reasons = client.post("/api/v1/scan", headers=headers, json=body).json()["reasons"]
+    assert "blocked_sender" not in [reason["code"] for reason in reasons]
 
 
 def test_unblocking_reports_a_domain_entry_that_still_applies(

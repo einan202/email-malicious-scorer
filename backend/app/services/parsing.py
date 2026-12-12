@@ -27,6 +27,8 @@ FILE_ENDINGS = frozenset(
         "md",
         "pdf",
         "png",
+        "py",
+        "sh",
         "ppt",
         "pptx",
         "txt",
@@ -73,15 +75,27 @@ def domain_in_text(text: str) -> str:
     """The domain a link's visible text claims to open, or "" if it names none."""
     for match in TEXT_DOMAIN.finditer(text):
         prefix, domain, ending = match.groups()
-        if prefix or ending.lower() not in FILE_ENDINGS:
+        # A bare name counts only with a real domain ending, so "Node.js" is not a domain.
+        bare = ending.lower() not in FILE_ENDINGS and extract_host(domain).suffix
+        if prefix or bare:
             return normalize_host(domain)
     return ""
+
+
+def as_browser_reads(url: str) -> str:
+    """Browsers treat a backslash as "/" and give "//host" links the page's scheme."""
+    url = url.strip()
+    if url.startswith(("//", "\\\\")):
+        url = f"https:{url}"
+    if url.lower().startswith(("http:", "https:")):
+        url = url.replace("\\", "/")
+    return url
 
 
 def parse_link(url: str, text: str) -> ParsedLink | None:
     """Return None when the URL cannot be read, so the caller can report a partial scan."""
     try:
-        parts = urlsplit(url.strip())
+        parts = urlsplit(as_browser_reads(url))
         host = parts.hostname or ""
         has_userinfo = parts.username is not None
     except ValueError:

@@ -31,9 +31,11 @@ def block(entry: BlocklistEntry, request: Request, profile: Profile) -> Blocklis
     return BlocklistEntry(value=value)
 
 
-@router.delete("/blocklist/{value}", status_code=204)
-def unblock(value: str, request: Request, profile: Profile) -> None:
-    request.app.state.store.unblock(profile, value.strip().lower())
+@router.delete("/blocklist/{value:path}")
+def unblock(value: str, request: Request, profile: Profile) -> dict[str, list[str]]:
+    store = request.app.state.store
+    store.unblock(profile, value)
+    return {"still_blocked_by": store.matching(profile, value, value.rpartition("@")[2])}
 
 
 @router.get("/history")

@@ -17,7 +17,7 @@ Profile = Annotated[str, Depends(require_api_key)]
 def scan(evidence: ScanRequest, request: Request, profile: Profile) -> ScanResponse:
     store = request.app.state.store
     sender = evidence.sender
-    blocked = store.is_blocked(profile, sender.email, sender.domain)
+    blocked = bool(store.matching(profile, sender.email, sender.domain))
     result = scan_email(evidence, request.app.state.intel, blocked=blocked)
     try:
         messages = [reason.message for reason in result.reasons]
