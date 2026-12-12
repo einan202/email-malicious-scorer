@@ -40,3 +40,21 @@ def test_scan_response_carries_the_banner(client: TestClient, api_key: str) -> N
     result = client.post("/api/v1/scan", headers={"x-api-key": api_key}, json=scan_body()).json()
 
     assert decode(result["banner"]).size == SIZE
+
+
+def test_a_partial_scan_looks_different_from_a_full_one() -> None:
+    assert render_banner(0, "low_risk", partial=True) != render_banner(0, "low_risk")
+
+
+def test_a_drawing_failure_keeps_the_verdict(
+    client: TestClient, api_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object, **__: object) -> str:
+        raise MemoryError("no room for the image")
+
+    monkeypatch.setattr("app.api.scan.render_banner", fail)
+
+    response = client.post("/api/v1/scan", headers={"x-api-key": api_key}, json=scan_body())
+
+    assert response.status_code == 200
+    assert (response.json()["verdict"], response.json()["banner"]) == ("low_risk", None)

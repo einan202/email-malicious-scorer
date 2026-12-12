@@ -185,3 +185,14 @@ test('a banner from the backend replaces the text score, and only a PNG is accep
   assert.ok(!bad.texts.includes('https://evil.example/x.png'));
   assert.ok(bad.texts.includes('Risk score'));
 });
+
+test('a partial scan is warned about in words, and no column layout is used', () => {
+  const body = { score: 0, verdict: 'low_risk', partial: true, reasons: [] };
+  const { context, texts } = load({ body });
+  context.onGmailMessage(event);
+
+  assert.ok(texts.includes('warning'), 'warning icon');
+  assert.match(texts.join('\n'), /not checked/);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+  assert.doesNotMatch(source, /newColumns/);
+});
