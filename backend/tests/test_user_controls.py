@@ -1,7 +1,8 @@
 import pytest
-from app.services.store import HISTORY_LIMIT, Store
 from factories import scan_body, sender
 from fastapi.testclient import TestClient
+
+from app.services.store import HISTORY_LIMIT, Store
 
 
 @pytest.fixture

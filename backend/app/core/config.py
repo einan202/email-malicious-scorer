@@ -19,6 +19,10 @@ class ProviderSettings:
     virustotal_url: str = "https://www.virustotal.com"
 
 
+def load_database_path() -> str:
+    return os.environ.get("DATABASE_PATH", "").strip() or "data/scorer.db"
+
+
 def load_providers() -> ProviderSettings:
     defaults = ProviderSettings()
     return ProviderSettings(

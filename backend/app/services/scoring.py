@@ -10,6 +10,7 @@ CATEGORY_CAPS: dict[Category, int] = {
     "attachments": 40,
     "content": 20,
     "reputation": 100,
+    "blocklist": 100,
 }
 
 
@@ -21,7 +22,9 @@ def verdict_for(score: int) -> Verdict:
     return "low_risk"
 
 
-def scan_email(email: ScanRequest, intel: Intel | None = None) -> ScanResponse:
+def scan_email(
+    email: ScanRequest, intel: Intel | None = None, *, blocked: bool = False
+) -> ScanResponse:
     parsed = [parse_link(item.url, item.text) for item in email.urls]
     links = [link for link in parsed if link is not None]
     reputation = IntelResult()
@@ -29,7 +32,16 @@ def scan_email(email: ScanRequest, intel: Intel | None = None) -> ScanResponse:
         hashes = [item.sha256 for item in email.attachments if item.sha256]
         reputation = intel.check([item.url for item in email.urls], hashes)
     partial = email.partial or len(links) != len(parsed) or reputation.partial
+    personal = [
+        Reason(
+            code="blocked_sender",
+            category="blocklist",
+            points=100,
+            message="You blocked this sender.",
+        )
+    ]
     candidates = [
+        *(personal if blocked else []),
         *reputation.reasons,
         *rules.authentication_reasons(email),
         *rules.sender_reasons(email),
