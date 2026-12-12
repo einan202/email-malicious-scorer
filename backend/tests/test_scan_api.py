@@ -29,7 +29,8 @@ def test_scan_returns_explainable_result(client: TestClient, api_key: str) -> No
     assert result["verdict"] == "suspicious"
     assert result["partial"] is False
     assert [reason["code"] for reason in result["reasons"]] == [
-        "link_destination_mismatch", "reply_to_mismatch"
+        "link_destination_mismatch",
+        "reply_to_mismatch",
     ]
 
 
@@ -64,6 +65,5 @@ def test_scan_rejects_an_oversized_body(client: TestClient, api_key: str) -> Non
 
 def test_startup_requires_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("BACKEND_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="Set BACKEND_API_KEY"):
-        with TestClient(app):
-            pass
+    with pytest.raises(RuntimeError, match="Set BACKEND_API_KEY"), TestClient(app):
+        pass

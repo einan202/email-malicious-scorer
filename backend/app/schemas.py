@@ -20,8 +20,7 @@ def normalize_host(value: str) -> str:
         raise ValueError("Enter a hostname or IP address") from error
 
     if len(host) > 253 or not all(
-        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-        for label in host.split(".")
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in host.split(".")
     ):
         raise ValueError("Enter a hostname or IP address")
     return host

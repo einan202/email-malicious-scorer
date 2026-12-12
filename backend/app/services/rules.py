@@ -46,7 +46,9 @@ def sender_reasons(email: ScanRequest) -> Iterator[Reason]:
         email.reply_to_domain
     ):
         yield Reason(
-            code="reply_to_mismatch", category="sender", points=15,
+            code="reply_to_mismatch",
+            category="sender",
+            points=15,
             message="Replies go to a different domain from the sender.",
         )
 
@@ -54,7 +56,9 @@ def sender_reasons(email: ScanRequest) -> Iterator[Reason]:
     lookalike = label.translate(LOOKALIKE_DIGITS)
     if lookalike != label and lookalike in BRANDS:
         yield Reason(
-            code="sender_brand_lookalike", category="sender", points=25,
+            code="sender_brand_lookalike",
+            category="sender",
+            points=25,
             message="The sender domain resembles a well-known brand.",
         )
 
@@ -66,17 +70,23 @@ def link_reasons(email: ScanRequest) -> Iterator[Reason]:
         for link in email.links
     ):
         yield Reason(
-            code="link_destination_mismatch", category="links", points=30,
+            code="link_destination_mismatch",
+            category="links",
+            points=30,
             message="A link shows a different domain from its destination.",
         )
     if any(is_ip_literal(link.target_host) for link in email.links):
         yield Reason(
-            code="link_ip_literal", category="links", points=20,
+            code="link_ip_literal",
+            category="links",
+            points=20,
             message="A link points directly to an IP address.",
         )
     if any(registered_domain(link.target_host) in SHORTENERS for link in email.links):
         yield Reason(
-            code="link_shortener", category="links", points=5,
+            code="link_shortener",
+            category="links",
+            points=5,
             message="A shortened link hides its final destination.",
         )
 
@@ -91,7 +101,9 @@ def attachment_reasons(email: ScanRequest) -> Iterator[Reason]:
         for parts in suffixes
     ):
         yield Reason(
-            code="attachment_disguised", category="attachments", points=35,
+            code="attachment_disguised",
+            category="attachments",
+            points=35,
             message="An attachment has a document extension followed by an executable extension.",
         )
     elif any(parts and parts[-1] in EXECUTABLE_SUFFIXES for parts in suffixes) or any(
@@ -100,12 +112,16 @@ def attachment_reasons(email: ScanRequest) -> Iterator[Reason]:
         for attachment in email.attachments
     ):
         yield Reason(
-            code="attachment_executable", category="attachments", points=35,
+            code="attachment_executable",
+            category="attachments",
+            points=35,
             message="An attachment's extension or media type indicates an executable file.",
         )
     if any(parts and parts[-1] in MACRO_SUFFIXES for parts in suffixes):
         yield Reason(
-            code="attachment_macro_enabled", category="attachments", points=20,
+            code="attachment_macro_enabled",
+            category="attachments",
+            points=20,
             message="An Office attachment format can contain macros.",
         )
 
