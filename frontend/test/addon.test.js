@@ -196,3 +196,20 @@ test('a partial scan is warned about in words, and no column layout is used', ()
   const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
   assert.doesNotMatch(source, /newColumns/);
 });
+
+test('the home screen shows the graphic, offers history and folds the settings away', () => {
+  const body = {
+    status: 'ok',
+    checks: { safe_browsing: true, virustotal: true },
+    recent: { checked: 4, suspicious: 1, malicious: 2 },
+    banner: 'data:image/png;base64,HOME',
+  };
+  const { context, texts } = load({ body });
+  context.onHomepage();
+
+  assert.ok(texts.includes(body.banner));
+  assert.ok(texts.includes('Recent scans'));
+  assert.ok(texts.includes('onShowHistory'));
+  assert.match(texts.join('\n'), /4 checked, 1 suspicious, 2 malicious/);
+  assert.ok(!texts.includes('VirusTotal'), 'status rows are part of the graphic');
+});

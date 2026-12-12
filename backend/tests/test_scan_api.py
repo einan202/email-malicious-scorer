@@ -75,7 +75,5 @@ def test_startup_requires_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_status_needs_the_key(client: TestClient, api_key: str) -> None:
     assert client.get("/api/v1/status").status_code == 401
     response = client.get("/api/v1/status", headers={"x-api-key": api_key})
-    assert response.json() == {
-        "status": "ok",
-        "checks": {"safe_browsing": False, "virustotal": False},
-    }
+    assert response.json()["status"] == "ok"
+    assert response.json()["checks"] == {"safe_browsing": False, "virustotal": False}
