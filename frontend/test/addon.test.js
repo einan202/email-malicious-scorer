@@ -165,7 +165,9 @@ test('each reputation check has its own status row', () => {
   context.onHomepage();
 
   // Separate short strings stay readable in right-to-left Gmail.
-  for (const expected of ['Connected', 'Safe Browsing', 'VirusTotal', 'On', 'Off']) {
-    assert.ok(texts.includes(expected), expected);
+  for (const label of ['Backend', 'Safe Browsing', 'VirusTotal']) {
+    assert.ok(texts.includes(label), label);
   }
+  const values = texts.map((text) => (/<b>(.*)<\/b>/.exec(text) || [])[1]).filter(Boolean);
+  assert.deepEqual(values, ['Connected', 'On', 'Off']);
 });
