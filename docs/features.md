@@ -7,6 +7,7 @@
 - **Explainable result:** a score ring with the verdict, advice, and an icon and points for each signal. The backend draws the ring as a PNG, because Gmail cards cannot be styled and follow the reader's text direction; without it the card shows the score as text.
 - **Personal blocklist:** block or unblock a sender from the card. Domains can be blocked through the API.
 - **Scan history:** recent scans, one entry per message.
+- **Home screen:** a graphic with the number of checked, suspicious and malicious emails (from the stored history) and which reputation checks are on.
 - **Settings:** connect the backend from the add-on and see which reputation checks are on.
 - **Failure handling:** a failed lookup shows "partly checked"; an unreachable backend shows "Could not check this email", never "Low risk".
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import require_api_key
 from app.schemas import ScanRequest, ScanResponse
-from app.services.banner import render_banner
+from app.services.banner import render_banner, render_home
 from app.services.scoring import scan_email
 
 router = APIRouter(prefix="/api/v1")
@@ -35,7 +35,14 @@ def scan(evidence: ScanRequest, request: Request, profile: Profile) -> ScanRespo
     return result.model_copy(update={"banner": banner})
 
 
-@router.get("/status", dependencies=[Depends(require_api_key)])
-def status(request: Request) -> dict[str, object]:
-    """Lets the add-on confirm both the address and the key."""
-    return {"status": "ok", "checks": request.app.state.intel.enabled}
+@router.get("/status")
+def status(request: Request, profile: Profile) -> dict[str, object]:
+    """Lets the add-on confirm the address and key, and fills its home screen."""
+    checks = request.app.state.intel.enabled
+    recent = request.app.state.store.recent_counts(profile)
+    try:
+        banner = render_home(tuple(recent.values()), **checks)
+    except Exception:
+        logger.exception("could not draw the home banner")
+        banner = None
+    return {"status": "ok", "checks": checks, "recent": recent, "banner": banner}
