@@ -1,7 +1,8 @@
 // Gmail add-on: read the open message, ask the backend for a verdict, show it.
 // Parsing lives in extract.gs.
 
-var MAX_ATTACHMENTS = 5;
+var MAX_HASHED_FILES = 5;
+var MAX_LISTED_FILES = 20;
 var MAX_HASHED_BYTES = 10 * 1024 * 1024;
 var VERDICTS = {
   low_risk: { title: '✅ Low risk', color: '#188038', advice: 'No strong warning signs were found. Stay careful.' },
@@ -56,7 +57,11 @@ function onUnblockSender(e) {
   var sender = e.commonEventObject.parameters.sender;
   var path = '/api/v1/blocklist/' + encodeURIComponent(sender);
   var response = callBackend_(loadSettings_(), 'delete', path);
-  return notify_(response.ok ? 'Unblocked. Reopen the email.' : response.error);
+  if (!response.ok) return notify_(response.error);
+  var rest = (response.data && response.data.still_blocked_by) || [];
+  return notify_(rest.length
+    ? 'Still blocked by the entry ' + rest.join(', ') + '.'
+    : 'Unblocked. Reopen the email.');
 }
 
 function onShowHistory() {
@@ -133,11 +138,16 @@ function loadSettings_() {
 
 function readMessage_(message, messageId) {
   var files = message.getAttachments({ includeInlineImages: false });
-  var skipped = files.length > MAX_ATTACHMENTS;
-  var attachments = files.slice(0, MAX_ATTACHMENTS).map(function (file) {
+  // Risky files first, so padding with harmless ones cannot push them out of the scan.
+  var ordered = files.filter(function (file) { return isRiskyFile(file.getName()); })
+    .concat(files.filter(function (file) { return !isRiskyFile(file.getName()); }));
+  var skipped = ordered.length > MAX_HASHED_FILES;
+  var attachments = ordered.slice(0, MAX_LISTED_FILES).map(function (file, index) {
     var hash = null;
-    if (file.getSize() <= MAX_HASHED_BYTES) hash = sha256Hex_(file.getBytes());
-    else skipped = true;
+    if (index < MAX_HASHED_FILES) {
+      if (file.getSize() <= MAX_HASHED_BYTES) hash = sha256Hex_(file.getBytes());
+      else skipped = true;
+    }
     return { filename: file.getName(), mediaType: file.getContentType(), sha256: hash };
   });
   return buildScanRequest({
@@ -223,7 +233,8 @@ function buildResultCard_(result, sender) {
       .setOnClickAction(CardService.newAction().setFunctionName('onShowHistory'))));
 
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle(verdict.title))
+    .setHeader(CardService.newCardHeader()
+      .setTitle(verdict.title + (result.partial ? ' (partly checked)' : '')))
     .addSection(summary)
     .build();
 }
