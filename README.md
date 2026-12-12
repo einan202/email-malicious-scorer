@@ -31,10 +31,11 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 - Runs locally; it stops working when the backend or ngrok is off.
 - Hand-picked scoring weights, so expect some false positives and misses.
 - One shared API key, so there is no per-user identity.
+- Apps Script cannot set a request timeout, so a hung backend ends in Gmail's own error after 30 seconds.
 
 ### Running Backend
 
-You need Docker and [ngrok](https://ngrok.com/). Run these from the repository root.
+You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone https://github.com/einan202/email-malicious-scorer.git && cd email-malicious-scorer` (you need access to the repository), and run these from that folder.
 
 1. **Create the settings file** with a random key, then optionally add the provider keys to `backend/.env`:
 

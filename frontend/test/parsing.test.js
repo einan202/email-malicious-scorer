@@ -116,3 +116,20 @@ test('risky file names are recognised so they are sent first', () => {
   assert.equal(x.isRiskyFile('invoice.pdf.exe'), true);
   assert.equal(x.isRiskyFile('photo.jpg'), false);
 });
+
+test('secrets in URLs written as text are cut from link text, subject and body', () => {
+  const secret = 'https://site.com/r?token=SECRET#frag';
+  const request = x.buildScanRequest({
+    messageId: 'm',
+    from: 'a@example.org',
+    replyTo: '',
+    subject: `Reset ${secret}`,
+    plainBody: `Open ${secret} or www.site.com/x?code=SECRET now? Yes.`,
+    htmlBody: `<a href="${secret}">${secret}</a>`,
+    rawContent: '',
+    attachments: [],
+    attachmentsSkipped: false,
+  });
+  assert.doesNotMatch(JSON.stringify(request), /SECRET|#frag/);
+  assert.match(request.body_text, /now\? Yes\.$/);
+});
