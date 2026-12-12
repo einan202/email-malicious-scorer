@@ -117,7 +117,10 @@ function callBackend_(settings, method, path, body) {
 
 function checkBackend_(settings) {
   var response = callBackend_(settings, 'get', '/api/v1/status');
-  return response.ok ? '✅ Connected to the backend.' : response.error;
+  if (!response.ok) return response.error;
+  var checks = response.data.checks || {};
+  return '✅ Connected. Safe Browsing: ' + (checks.safe_browsing ? 'on' : 'off') +
+    '. VirusTotal: ' + (checks.virustotal ? 'on' : 'off') + '.';
 }
 
 function buildResultCard_(result) {

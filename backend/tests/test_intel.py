@@ -2,8 +2,9 @@ from collections.abc import Callable
 
 import httpx2
 import pytest
-from app.services.intel import Intel
 from fakes import BAD_HASH, BAD_URL, ODD_URL, fake_answer
+
+from app.services.intel import Intel
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
