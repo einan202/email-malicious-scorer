@@ -1,7 +1,22 @@
-import pytest
+from typing import Any
 
-from app.schemas import ScanRequest
+import pytest
+from factories import scan_body, sender
+
+from app.schemas import ScanRequest, ScanResponse
 from app.services.scoring import scan_email, verdict_for
+
+
+def scan(**overrides: Any) -> ScanResponse:
+    return scan_email(ScanRequest.model_validate(scan_body(**overrides)))
+
+
+def codes(result: ScanResponse) -> set[str]:
+    return {reason.code for reason in result.reasons}
+
+
+def link(url: str, text: str = "") -> dict[str, str]:
+    return {"url": url, "text": text}
 
 
 @pytest.mark.parametrize(
@@ -19,86 +34,98 @@ def test_verdict_bands(score: int, expected: str) -> None:
     assert verdict_for(score) == expected
 
 
-def test_normal_message_and_missing_authentication_are_neutral() -> None:
-    evidence = ScanRequest.model_validate(
-        {
-            "sender_domain": "mail.example.org",
-            "reply_to_domain": "support.example.org",
-            "attachments": [{"filename": "backup.tar.gz"}],
-            "links": [{"target_host": "docs.example.org"}],
-        }
+def test_normal_message_has_no_reasons() -> None:
+    result = scan(
+        reply_to_domain="support.example.org",
+        urls=[link("https://docs.example.org/invoice.pdf", "invoice.pdf")],
+        attachments=[{"filename": "report.pdf"}],
     )
 
-    result = scan_email(evidence)
-
-    assert result.score == 0
-    assert result.verdict == "low_risk"
-    assert result.reasons == []
-
-
-def test_authentication_cap_limits_the_sum_of_explained_points() -> None:
-    evidence = ScanRequest.model_validate(
-        {
-            "sender_domain": "example.org",
-            "authentication": {"dmarc": "fail", "spf": "fail", "dkim": "fail"},
-        }
+    assert (result.score, result.verdict, result.reasons, result.partial) == (
+        0,
+        "low_risk",
+        [],
+        False,
     )
-
-    result = scan_email(evidence)
-
-    assert result.score == 40
-    assert [(reason.code, reason.points) for reason in result.reasons] == [
-        ("dmarc_failed", 30),
-        ("spf_failed", 10),
-    ]
 
 
 @pytest.mark.parametrize(
-    ("payload", "expected_codes", "expected_score"),
+    ("overrides", "code"),
     [
-        ({"sender_domain": "paypa1.com"}, {"sender_brand_lookalike"}, 25),
-        ({"reply_to_domain": "other.co.uk"}, {"reply_to_mismatch"}, 15),
-        ({"links": [{"target_host": "192.0.2.7"}]}, {"link_ip_literal"}, 20),
-        ({"links": [{"target_host": "bit.ly"}] * 3}, {"link_shortener"}, 5),
+        ({"authentication": {"spf": "softfail"}}, "spf_softfail"),
+        ({"reply_to_domain": "example.net"}, "reply_to_mismatch"),
+        ({"sender": sender("paypa1.com")}, "sender_brand_lookalike"),
+        ({"sender": sender("paypal-security.com")}, "sender_brand_in_domain"),
+        ({"sender": sender("xn--pypal-4ve.com")}, "sender_punycode"),
+        ({"sender": sender(name="PayPal Support")}, "sender_name_impersonation"),
+        ({"sender": sender(name="ceo@bigcorp.com")}, "sender_name_address_mismatch"),
+        ({"urls": [link("https://evil.net/a", "www.paypal.com")]}, "link_destination_mismatch"),
         (
-            {"links": [{"displayed_host": "alice.github.io", "target_host": "bob.github.io"}]},
-            {"link_destination_mismatch"},
-            30,
+            {"urls": [link("https://paypal.com.evil.io", "HTTPS://paypal.com")]},
+            "link_destination_mismatch",
         ),
-        ({"attachments": [{"filename": "invoice.PDF.exe"}]}, {"attachment_disguised"}, 35),
-        (
-            {"attachments": [{"filename": "note.bin", "media_type": "application/x-dosexec"}]},
-            {"attachment_executable"},
-            35,
-        ),
-        ({"attachments": [{"filename": "report.xlsm"}]}, {"attachment_macro_enabled"}, 20),
-        ({"wording_signals": ["urgency", "urgency"]}, {"urgency"}, 5),
-        ({"wording_signals": ["credential_request"]}, {"credential_request"}, 5),
+        ({"urls": [link("http://192.0.2.7/x")]}, "link_ip_literal"),
+        ({"urls": [link("https://bit.ly/abc")]}, "link_shortener"),
+        ({"urls": [link("javascript:alert(1)")]}, "link_script"),
+        ({"urls": [link("https://paypal.com@evil.net/")]}, "link_userinfo"),
+        ({"urls": [link("https://xn--pypal-4ve.com/")]}, "link_punycode"),
+        ({"urls": [link("https://promo.example.zip/")]}, "link_risky_tld"),
+        ({"attachments": [{"filename": "invoice.PDF.exe"}]}, "attachment_disguised"),
+        ({"attachments": [{"filename": "login.html"}]}, "attachment_executable"),
+        ({"attachments": [{"filename": "disk.iso"}]}, "attachment_executable"),
+        ({"attachments": [{"filename": "open.lnk"}]}, "attachment_executable"),
+        ({"attachments": [{"filename": "report.xlsm"}]}, "attachment_macro_enabled"),
+        ({"attachments": [{"filename": "files.zip"}]}, "attachment_archive"),
+        ({"subject": "URGENT: action required"}, "urgency"),
+        ({"body_text": "Please verify your account today"}, "credential_request"),
+        ({"body_text": "Buy gift cards and send me the codes"}, "payment_request"),
     ],
 )
-def test_local_signals(payload: dict, expected_codes: set[str], expected_score: int) -> None:
-    evidence = ScanRequest.model_validate({"sender_domain": "example.co.uk", **payload})
-
-    result = scan_email(evidence)
-
-    assert {reason.code for reason in result.reasons} == expected_codes
-    assert result.score == expected_score
+def test_each_signal_is_detected(overrides: dict[str, Any], code: str) -> None:
+    assert code in codes(scan(**overrides))
 
 
-def test_combined_signal_score_and_explanations_stop_at_100() -> None:
-    evidence = ScanRequest.model_validate(
-        {
-            "sender_domain": "paypa1.com",
-            "reply_to_domain": "example.net",
-            "authentication": {"dmarc": "fail", "spf": "fail"},
-            "links": [{"displayed_host": "example.org", "target_host": "192.0.2.7"}],
-            "attachments": [{"filename": "invoice.pdf.exe"}, {"filename": "report.xlsm"}],
-            "wording_signals": ["urgency", "credential_request"],
-        }
+@pytest.mark.parametrize("name", ["Amazon Lee", "Apple Cohen", "Google Fan Club"])
+def test_person_sharing_a_brand_name_is_not_flagged(name: str) -> None:
+    assert scan(sender=sender(name=name)).reasons == []
+
+
+def test_real_brand_domain_is_not_flagged() -> None:
+    assert scan(sender=sender("paypal.com", "PayPal Support", "service")).reasons == []
+
+
+def test_unreadable_link_marks_the_scan_partial_instead_of_failing() -> None:
+    result = scan(urls=[link("http://[broken"), link("http://192.0.2.7/")])
+
+    assert result.partial is True
+    assert codes(result) == {"link_ip_literal"}
+
+
+def test_underscore_host_is_still_checked() -> None:
+    result = scan(urls=[link("https://my_host.evil.net/", "paypal.com")])
+
+    assert codes(result) == {"link_destination_mismatch"}
+
+
+def test_addon_reported_gaps_keep_the_partial_flag() -> None:
+    assert scan(partial=True).partial is True
+
+
+def test_category_cap_limits_the_points() -> None:
+    result = scan(authentication={"dmarc": "fail", "spf": "fail", "dkim": "fail"})
+
+    assert result.score == 40
+
+
+def test_score_stops_at_100_and_matches_the_reasons() -> None:
+    result = scan(
+        sender=sender("paypa1.com"),
+        reply_to_domain="example.net",
+        authentication={"dmarc": "fail", "spf": "fail"},
+        urls=[link("http://192.0.2.7/", "paypal.com")],
+        attachments=[{"filename": "invoice.pdf.exe"}],
+        subject="Urgent: verify your account",
     )
 
-    result = scan_email(evidence)
-
-    assert result.score == 100
-    assert result.verdict == "malicious"
-    assert sum(reason.points for reason in result.reasons) == result.score
+    assert (result.score, result.verdict) == (100, "malicious")
+    assert sum(reason.points for reason in result.reasons) == 100

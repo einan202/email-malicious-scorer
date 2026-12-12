@@ -1,4 +1,5 @@
 import pytest
+from factories import scan_body, sender
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -7,7 +8,7 @@ from app.main import app
 @pytest.mark.parametrize("key", [None, "wrong-key", "cl\xe9"])
 def test_scan_rejects_missing_or_invalid_keys(client: TestClient, key: str | None) -> None:
     headers = [(b"x-api-key", key.encode("latin-1"))] if key is not None else []
-    response = client.post("/api/v1/scan", json={"sender_domain": "example.org"}, headers=headers)
+    response = client.post("/api/v1/scan", json=scan_body(), headers=headers)
 
     assert response.status_code == 401
 
@@ -16,11 +17,11 @@ def test_scan_returns_explainable_result(client: TestClient, api_key: str) -> No
     response = client.post(
         "/api/v1/scan",
         headers={"x-api-key": api_key},
-        json={
-            "sender_domain": "EXAMPLE.org.",
-            "reply_to_domain": "example.net",
-            "links": [{"displayed_host": "example.org", "target_host": "example.net"}],
-        },
+        json=scan_body(
+            sender=sender("EXAMPLE.org."),
+            reply_to_domain="example.net",
+            urls=[{"url": "https://example.net/login", "text": "example.org"}],
+        ),
     )
 
     assert response.status_code == 200
@@ -38,10 +39,12 @@ def test_scan_returns_explainable_result(client: TestClient, api_key: str) -> No
     "payload",
     [
         {},
-        {"sender_domain": "https://example.org/private"},
-        {"sender_domain": "example.org", "authentication": {"spf": "maybe"}},
-        {"sender_domain": "example.org", "links": [{"target_host": "example.org"}] * 51},
-        {"sender_domain": "example.org", "body_text": "private marker"},
+        scan_body(message_id=""),
+        scan_body(authentication={"spf": "maybe"}),
+        scan_body(urls=[{"url": "https://example.org"}] * 51),
+        scan_body(body_text="x" * 5001),
+        scan_body(attachments=[{"filename": "a.txt", "sha256": "not-a-hash"}]),
+        scan_body(unexpected="private marker"),
     ],
 )
 def test_invalid_evidence_returns_sanitized_error(
@@ -57,7 +60,7 @@ def test_scan_rejects_an_oversized_body(client: TestClient, api_key: str) -> Non
     response = client.post(
         "/api/v1/scan",
         headers={"x-api-key": api_key},
-        json={"sender_domain": "example.org", "links": ["x" * (64 * 1024)]},
+        json=scan_body(subject="x" * (256 * 1024)),
     )
 
     assert response.status_code == 413

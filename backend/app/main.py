@@ -15,7 +15,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Email Malicious Scorer", lifespan=lifespan, max_body_size=64 * 1024)
+app = FastAPI(title="Email Malicious Scorer", lifespan=lifespan, max_body_size=256 * 1024)
 app.include_router(health.router)
 app.include_router(scan.router)
 
