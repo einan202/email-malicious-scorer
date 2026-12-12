@@ -1,0 +1,40 @@
+from app.schemas import Category, Reason, ScanRequest, ScanResponse, Verdict
+from app.services import rules
+
+CATEGORY_CAPS: dict[Category, int] = {
+    "authentication": 40,
+    "sender": 35,
+    "links": 40,
+    "attachments": 40,
+    "content": 20,
+}
+
+
+def verdict_for(score: int) -> Verdict:
+    if score >= 70:
+        return "malicious"
+    if score >= 30:
+        return "suspicious"
+    return "low_risk"
+
+
+def scan_email(email: ScanRequest) -> ScanResponse:
+    candidates = [
+        *rules.authentication_reasons(email),
+        *rules.sender_reasons(email),
+        *rules.link_reasons(email),
+        *rules.attachment_reasons(email),
+        *rules.wording_reasons(email),
+    ]
+    remaining = CATEGORY_CAPS.copy()
+    score = 0
+    reasons: list[Reason] = []
+    for candidate in sorted(candidates, key=lambda reason: reason.points, reverse=True):
+        points = min(candidate.points, remaining[candidate.category], 100 - score)
+        if points:
+            remaining[candidate.category] -= points
+            score += points
+            reasons.append(candidate.model_copy(update={"points": points}))
+
+    reasons.sort(key=lambda reason: reason.points, reverse=True)
+    return ScanResponse(score=score, verdict=verdict_for(score), reasons=reasons)

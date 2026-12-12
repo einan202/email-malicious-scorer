@@ -1,2 +1,4 @@
 fastapi==0.168.0
+pydantic==2.14.4
+tldextract==5.4.0
 uvicorn==0.56.0
