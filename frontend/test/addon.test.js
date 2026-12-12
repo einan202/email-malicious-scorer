@@ -30,7 +30,7 @@ function load({ status = 200, body = {}, properties } = {}) {
   const asked = [];
   const context = {
     ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: (mode) => asked.push(mode) },
-    CardService: new Proxy({ TextButtonStyle: {} }, { get: (t, n) => t[n] || (() => builder()) }),
+    CardService: new Proxy({ TextButtonStyle: {}, HorizontalAlignment: {} }, { get: (t, n) => t[n] || (() => builder()) }),
     PropertiesService: {
       getUserProperties: () => ({
         getProperty: (key) => store[key] || null,
@@ -88,7 +88,7 @@ test('without settings it asks to connect and sends nothing', () => {
   context.onGmailMessage(event);
 
   assert.equal(requests.length, 0);
-  assert.match(texts.join('\n'), /Backend URL/);
+  assert.match(texts.join('\n'), /Backend address/);
 });
 
 test('blocking asks first, then calls the backend', () => {
@@ -137,4 +137,62 @@ test('an error message does not repeat the request path or the sender', () => {
   const shown = texts.join('\n');
   assert.match(shown, /Address unavailable: https:\/\/a\.ngrok-free\.dev/);
   assert.doesNotMatch(shown, /victim|blocklist/);
+});
+
+test('the result shows a ten-step risk meter and an icon for each reason', () => {
+  const body = {
+    score: 50,
+    verdict: 'suspicious',
+    partial: true,
+    reasons: [{ message: 'A link differs.', points: 30, category: 'links' }],
+  };
+  const { context, texts } = load({ body });
+  context.onGmailMessage(event);
+
+  assert.equal(context.riskMeter_(50), '■■■■■□□□□□');
+  assert.equal(context.riskMeter_(0), '□'.repeat(10));
+  assert.equal(context.riskMeter_(100), '■'.repeat(10));
+  const shown = texts.join('\n');
+  assert.match(shown, /■{5}□{5}/);
+  assert.ok(texts.includes('link'));
+  assert.ok(texts.includes('+30 points'));
+  assert.match(shown, /not checked/);
+});
+
+test('each reputation check has its own status row', () => {
+  const body = { status: 'ok', checks: { safe_browsing: true, virustotal: false } };
+  const { context, texts } = load({ body });
+  context.onHomepage();
+
+  // Separate short strings stay readable in right-to-left Gmail.
+  for (const label of ['Backend', 'Safe Browsing', 'VirusTotal']) {
+    assert.ok(texts.includes(label), label);
+  }
+  const values = texts.map((text) => (/<b>(.*)<\/b>/.exec(text) || [])[1]).filter(Boolean);
+  assert.deepEqual(values, ['Connected', 'On', 'Off']);
+});
+
+test('a banner from the backend replaces the text score, and only a PNG is accepted', () => {
+  const base = { score: 50, verdict: 'suspicious', reasons: [] };
+  const banner = 'data:image/png;base64,AAAA';
+  const good = load({ body: { ...base, banner } });
+  good.context.onGmailMessage(event);
+  assert.ok(good.texts.includes(banner));
+  assert.ok(!good.texts.includes('Risk score'));
+
+  const bad = load({ body: { ...base, banner: 'https://evil.example/x.png' } });
+  bad.context.onGmailMessage(event);
+  assert.ok(!bad.texts.includes('https://evil.example/x.png'));
+  assert.ok(bad.texts.includes('Risk score'));
+});
+
+test('a partial scan is warned about in words, and no column layout is used', () => {
+  const body = { score: 0, verdict: 'low_risk', partial: true, reasons: [] };
+  const { context, texts } = load({ body });
+  context.onGmailMessage(event);
+
+  assert.ok(texts.includes('warning'), 'warning icon');
+  assert.match(texts.join('\n'), /not checked/);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+  assert.doesNotMatch(source, /newColumns/);
 });

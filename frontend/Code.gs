@@ -4,16 +4,24 @@
 var MAX_HASHED_FILES = 5;
 var MAX_LISTED_FILES = 20;
 var MAX_HASHED_BYTES = 10 * 1024 * 1024;
+// Cards cannot be styled with CSS. The design rests on one glance: a score ring drawn by the
+// backend, then one row with an icon for each reason. Without the image, the card shows the score
+// as text with a ten-step meter.
+var COLORS = { safe: '#188038', warn: '#b06000', danger: '#d93025', action: '#1a56db', muted: '#5f6368' };
 var VERDICTS = {
-  low_risk: { title: '\u2705 Low risk', color: '#188038', advice: 'No strong warning signs were found. Stay careful.' },
-  suspicious: { title: '\u26a0\ufe0f Suspicious', color: '#b06000', advice: 'Do not click links until you check with the sender another way.' },
-  malicious: { title: '\ud83d\uded1 Malicious', color: '#d93025', advice: 'Do not click, open or reply. Report it with Gmail\u2019s "Report phishing".' },
+  low_risk: { title: 'Low risk', icon: 'verified_user', color: COLORS.safe, advice: 'No strong warning signs. Stay careful.' },
+  suspicious: { title: 'Suspicious', icon: 'warning', color: COLORS.warn, advice: 'Check with the sender another way before you click.' },
+  malicious: { title: 'Malicious', icon: 'dangerous', color: COLORS.danger, advice: 'Do not click, open or reply. Use Gmail\u2019s "Report phishing".' },
+};
+var CATEGORY_ICONS = {
+  authentication: 'key', sender: 'person', links: 'link', attachments: 'attach_file',
+  content: 'chat', reputation: 'public', blocklist: 'block',
 };
 
 function onHomepage() {
   requirePermissions_();
   var settings = loadSettings_();
-  return buildSettingsCard_(settings.url ? checkBackend_(settings) : 'Not connected yet.', settings.url);
+  return buildSettingsCard_(settings.url ? checkBackend_(settings) : NOT_CONNECTED_, settings.url);
 }
 
 function onGmailMessage(e) {
@@ -24,7 +32,7 @@ function onGmailMessage(e) {
   }
   var settings = loadSettings_();
   if (!settings.url || !settings.key) {
-    return buildSettingsCard_('Connect the backend to check this email.', settings.url);
+    return buildSettingsCard_({ ok: false, message: 'Connect the backend to check this email.' }, settings.url);
   }
   GmailApp.setCurrentMessageAccessToken(gmail.accessToken);
   var message = GmailApp.getMessageById(gmail.messageId);
@@ -48,9 +56,8 @@ function onConfirmBlock(e) {
   var section = CardService.newCardSection()
     .addWidget(CardService.newTextParagraph()
       .setText('Every email from <b>' + escapeCardText_(sender) + '</b> will be marked malicious.'))
-    .addWidget(CardService.newTextButton()
-      .setText('Block this address')
-      .setOnClickAction(senderAction_('onBlockSender', sender)));
+    .addWidget(CardService.newButtonSet()
+      .addButton(filledButton_('Block this address', COLORS.danger, senderAction_('onBlockSender', sender))));
   return pushCard_(CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader().setTitle('Block sender?'))
     .addSection(section)
@@ -78,21 +85,29 @@ function onShowHistory() {
   var response = callBackend_(loadSettings_(), 'get', '/api/v1/history?limit=10');
   if (!response.ok) return pushCard_(buildErrorCard_(response.error));
   var section = CardService.newCardSection();
-  response.data.forEach(function (item) {
-    var verdict = VERDICTS[item.verdict] || { title: item.verdict };
+  response.data.forEach(function (item, index) {
+    var verdict = VERDICTS[item.verdict] || VERDICTS.suspicious;
+    if (index) section.addWidget(CardService.newDivider());
     section.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_(verdict.icon))
       .setTopLabel(String(item.scanned_at).slice(0, 16).replace('T', ' ') + ' UTC')
-      .setText(escapeCardText_(verdict.title + ' \u00b7 ' + item.score + '/100'))
-      .setBottomLabel((item.reasons || [])[0] || 'No signals fired.')
+      .setText(colored_(verdict.color, '<b>' + verdict.title + ', ' + Number(item.score) + '</b>'))
+      .setBottomLabel((item.reasons || [])[0] || 'No warning signs.')
       .setWrapText(true));
   });
   if (!response.data.length) {
-    section.addWidget(CardService.newTextParagraph().setText('No scans yet.'));
+    section.addWidget(CardService.newTextParagraph().setText('Open an email and it will appear here.'));
   }
   return pushCard_(CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Recent scans'))
+    .setHeader(CardService.newCardHeader().setTitle('Recent scans').setSubtitle('The last 10 emails you opened'))
     .addSection(section)
     .build());
+}
+
+function onOpenSettings() {
+  var settings = loadSettings_();
+  var state = settings.url ? checkBackend_(settings) : NOT_CONNECTED_;
+  return pushCard_(buildSettingsCard_(state, settings.url));
 }
 
 function senderAction_(name, sender) {
@@ -116,19 +131,19 @@ function onSaveSettings(e) {
   var url = normalizeBackendUrl(inputValue_(inputs, 'backendUrl'));
   var key = inputValue_(inputs, 'backendKey').trim();
   var saved = loadSettings_();
-  var status;
+  var state;
   if (!url) {
-    status = 'Enter an https:// address.';
+    state = { ok: false, message: 'Enter an https:// address.' };
   } else if (!key && url !== saved.url) {
-    status = 'Enter the key for this address.';
+    state = { ok: false, message: 'Enter the key for this address.' };
   } else {
     var values = { BACKEND_BASE_URL: url };
     if (key) values.BACKEND_API_KEY = key;
     PropertiesService.getUserProperties().setProperties(values);
-    status = checkBackend_(loadSettings_());
+    state = checkBackend_(loadSettings_());
   }
   return CardService.newActionResponseBuilder()
-    .setNavigation(CardService.newNavigation().updateCard(buildSettingsCard_(status, url)))
+    .setNavigation(CardService.newNavigation().updateCard(buildSettingsCard_(state, url)))
     .build();
 }
 
@@ -210,12 +225,45 @@ function callBackend_(settings, method, path, body) {
   }
 }
 
+var NOT_CONNECTED_ = { ok: false, message: 'Not connected yet.' };
+
 function checkBackend_(settings) {
   var response = callBackend_(settings, 'get', '/api/v1/status');
-  if (!response.ok) return response.error;
-  var checks = response.data.checks || {};
-  return '\u2705 Connected. Safe Browsing: ' + (checks.safe_browsing ? 'on' : 'off') +
-    '. VirusTotal: ' + (checks.virustotal ? 'on' : 'off') + '.';
+  if (!response.ok) return { ok: false, message: response.error };
+  return { ok: true, checks: response.data.checks || {} };
+}
+
+function icon_(name) {
+  return CardService.newIconImage().setMaterialIcon(CardService.newMaterialIcon().setName(name));
+}
+
+function colored_(color, html) {
+  return '<font color="' + color + '">' + html + '</font>';
+}
+
+/** Ten squares, one for every 10 points. */
+function riskMeter_(score) {
+  var filled = Math.max(0, Math.min(10, Math.round(score / 10)));
+  return new Array(filled + 1).join('\u25a0') + new Array(11 - filled).join('\u25a1');
+}
+
+/** Marks English text, so its punctuation stays in place when Gmail reads right to left. */
+function ltr_(text) {
+  return '\u200e' + text + '\u200e';
+}
+
+function filledButton_(label, color, action) {
+  return CardService.newTextButton()
+    .setText(label)
+    .setTextButtonStyle(CardService.TextButtonStyle.FILLED)
+    .setBackgroundColor(color)
+    .setOnClickAction(action);
+}
+
+function textButton_(label, functionName) {
+  return CardService.newTextButton()
+    .setText(label)
+    .setOnClickAction(CardService.newAction().setFunctionName(functionName));
 }
 
 function buildResultCard_(result, sender) {
@@ -223,57 +271,116 @@ function buildResultCard_(result, sender) {
   if (!verdict || typeof result.score !== 'number') {
     return buildErrorCard_('The backend sent an unexpected answer.');
   }
-  var summary = CardService.newCardSection()
-    .addWidget(CardService.newDecoratedText()
-      .setTopLabel('Risk score')
-      .setText('<font color="' + verdict.color + '"><b>' + result.score + ' / 100</b></font>'))
-    .addWidget(CardService.newTextParagraph().setText(verdict.advice));
-  if (result.partial) {
-    summary.addWidget(CardService.newTextParagraph()
-      .setText('<b>Partial analysis:</b> some parts of this email were not checked.'));
+  var score = Number(result.score);
+  var summary = CardService.newCardSection();
+  var banner = String(result.banner || '');
+  var partialNote = 'Some parts of this email were not checked.';
+  if (banner.indexOf('data:image/png;base64,') === 0) {
+    summary.addWidget(CardService.newImage()
+      .setImageUrl(banner)
+      .setAltText(verdict.title + ', ' + score + ' of 100. ' + verdict.advice +
+        (result.partial ? ' ' + partialNote : '')));
+  } else {
+    summary
+      .addWidget(CardService.newDecoratedText()
+        .setStartIcon(icon_(verdict.icon))
+        .setTopLabel('Risk score')
+        .setText(colored_(verdict.color, '<b>' + score + '</b>') + ' / 100'))
+      .addWidget(CardService.newTextParagraph().setText(colored_(verdict.color, riskMeter_(score))))
+      .addWidget(CardService.newTextParagraph().setText(ltr_(verdict.advice)));
   }
-  var reasons = (result.reasons || []).map(function (reason) {
-    return '\u2022 ' + escapeCardText_(reason.message) + ' (+' + Number(reason.points) + ')';
-  });
-  summary.addWidget(CardService.newTextParagraph()
-    .setText(reasons.length ? '<b>Why</b><br>' + reasons.join('<br>') : 'No signals fired.'));
+  if (result.partial) {
+    summary.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_('warning'))
+      .setText(colored_(COLORS.warn, ltr_(partialNote)))
+      .setWrapText(true));
+  }
 
-  var blocked = (result.reasons || []).some(function (r) { return r.code === 'blocked_sender'; });
-  summary.addWidget(CardService.newButtonSet()
-    .addButton(CardService.newTextButton()
-      .setText(blocked ? 'Unblock sender' : 'Block sender')
-      .setOnClickAction(senderAction_(blocked ? 'onUnblockSender' : 'onConfirmBlock', sender)))
-    .addButton(CardService.newTextButton()
-      .setText('History')
-      .setOnClickAction(CardService.newAction().setFunctionName('onShowHistory'))));
+  var why = CardService.newCardSection().setHeader('Why this score');
+  var reasons = result.reasons || [];
+  reasons.forEach(function (reason, index) {
+    if (index) why.addWidget(CardService.newDivider());
+    why.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_(CATEGORY_ICONS[reason.category] || 'flag'))
+      .setText(ltr_(escapeCardText_(reason.message)))
+      .setBottomLabel('+' + Number(reason.points) + ' points')
+      .setWrapText(true));
+  });
+  if (!reasons.length) {
+    why.addWidget(CardService.newTextParagraph().setText('No warning signs were found.'));
+  }
+
+  var blocked = reasons.some(function (r) { return r.code === 'blocked_sender'; });
+  var block = filledButton_(
+    blocked ? 'Unblock sender' : 'Block sender',
+    blocked ? COLORS.action : COLORS.danger,
+    senderAction_(blocked ? 'onUnblockSender' : 'onConfirmBlock', sender));
+  var actions = CardService.newCardSection().addWidget(CardService.newButtonSet()
+    .addButton(block)
+    .addButton(textButton_('History', 'onShowHistory'))
+    .addButton(textButton_('Settings', 'onOpenSettings')));
 
   return CardService.newCardBuilder()
     .setHeader(CardService.newCardHeader()
-      .setTitle(verdict.title + (result.partial ? ' (partly checked)' : '')))
+      .setTitle(verdict.title)
+      .setSubtitle(result.partial ? 'Partly checked' : 'Email checked'))
     .addSection(summary)
+    .addSection(why)
+    .addSection(actions)
     .build();
 }
 
 function buildErrorCard_(error) {
-  return buildTextCard_('\u2754 Could not check this email', escapeCardText_(error) + ' Treat the email with care.');
+  var section = CardService.newCardSection()
+    .addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_('cloud_off'))
+      .setText(escapeCardText_(error))
+      .setBottomLabel('Treat the email with care.')
+      .setWrapText(true))
+    .addWidget(CardService.newButtonSet().addButton(textButton_('Connection settings', 'onOpenSettings')));
+  return CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle('Could not check this email'))
+    .addSection(section)
+    .build();
 }
 
-function buildSettingsCard_(status, url) {
-  var section = CardService.newCardSection()
-    .addWidget(CardService.newTextParagraph().setText(escapeCardText_(status)))
+function statusRow_(label, value, good) {
+  return CardService.newDecoratedText()
+    .setStartIcon(icon_(good ? 'check_circle' : 'cancel'))
+    .setTopLabel(label)
+    .setText(colored_(good ? COLORS.safe : COLORS.muted, '<b>' + value + '</b>'))
+    .setWrapText(true);
+}
+
+/** One short row per fact, so the text stays readable in right-to-left Gmail. */
+function buildSettingsCard_(state, url) {
+  var status = CardService.newCardSection();
+  if (state.ok) {
+    status.addWidget(statusRow_('Backend', 'Connected', true));
+    status.addWidget(statusRow_('Safe Browsing', state.checks.safe_browsing ? 'On' : 'Off', state.checks.safe_browsing));
+    status.addWidget(statusRow_('VirusTotal', state.checks.virustotal ? 'On' : 'Off', state.checks.virustotal));
+  } else {
+    status.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_('link_off'))
+      .setText(escapeCardText_(state.message))
+      .setWrapText(true));
+  }
+  var form = CardService.newCardSection()
+    .setHeader('Backend connection')
     .addWidget(CardService.newTextInput()
       .setFieldName('backendUrl')
-      .setTitle('Backend URL (https://\u2026ngrok\u2026)')
+      .setTitle('Backend address')
       .setValue(url || ''))
     .addWidget(CardService.newTextInput()
       .setFieldName('backendKey')
-      .setTitle('Backend key (leave empty to keep it)'))
-    .addWidget(CardService.newTextButton()
-      .setText('Save and test')
-      .setOnClickAction(CardService.newAction().setFunctionName('onSaveSettings')));
+      .setTitle('Backend key')
+      .setHint('Leave empty to keep the saved key'))
+    .addWidget(CardService.newButtonSet().addButton(filledButton_(
+      'Save and test', COLORS.action, CardService.newAction().setFunctionName('onSaveSettings'))));
   return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle('Email Risk Scorer'))
-    .addSection(section)
+    .setHeader(CardService.newCardHeader().setTitle(state.ok ? 'Ready to check email' : 'Set up'))
+    .addSection(status)
+    .addSection(form)
     .build();
 }
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import require_api_key
 from app.schemas import ScanRequest, ScanResponse
+from app.services.banner import render_banner
 from app.services.scoring import scan_email
 
 router = APIRouter(prefix="/api/v1")
@@ -25,7 +26,13 @@ def scan(evidence: ScanRequest, request: Request, profile: Profile) -> ScanRespo
     except sqlite3.Error:
         # A verdict matters more than its history entry.
         logger.exception("could not save scan history")
-    return result
+    try:
+        banner = render_banner(result.score, result.verdict, result.partial)
+    except Exception:
+        # The add-on can show the score as text; a picture must never cost the verdict.
+        logger.exception("could not draw the score banner")
+        return result
+    return result.model_copy(update={"banner": banner})
 
 
 @router.get("/status", dependencies=[Depends(require_api_key)])
