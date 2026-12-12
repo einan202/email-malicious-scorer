@@ -1,0 +1,22 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.clasp.json
+.clasprc.json
+
+# Local data
+*.db
+data/
+*.log
+
+# Tool output
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+.DS_Store
+
+# Local working notes
+docs/PLAN.md
