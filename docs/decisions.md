@@ -14,7 +14,7 @@
 
 **Decision.** Use ngrok's free development domain to connect the Gmail add-on to the local FastAPI backend.
 
-**Why.** The URL stays the same between runs, so we can set `BACKEND_BASE_URL` once in Apps Script's Script Properties. The local inspector at `localhost:4040` helps debug requests.
+**Why.** The URL stays the same between runs, so it is entered once in the add-on's settings card. The local inspector at `localhost:4040` helps debug requests.
 
 **Trade-off.** ngrok requires a free account. Cloudflare Quick Tunnel can run without an account, but its temporary URL would need to be updated after a restart.
 

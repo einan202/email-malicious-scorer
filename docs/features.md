@@ -16,7 +16,8 @@ All except `/health` need the `x-api-key` header: `GET /health`, `GET /api/v1/st
 
 ## Privacy
 
-- The backend receives the sender, subject, up to 5,000 characters of body text, links without query strings, and attachment names, types and hashes. File contents stay in Gmail.
+- The backend receives the sender, subject, up to 5,000 characters of body text, links, and attachment names, types and hashes. Query strings and fragments are cut from URLs, also those written in the text. File contents stay in Gmail.
+- The demo's traffic goes through ngrok, which decrypts it on its servers and can read these requests.
 - History stores the message ID, time, score, verdict and reasons. It does not store the subject or body.
 - Google and VirusTotal receive only public links (no query strings) and file hashes.
 

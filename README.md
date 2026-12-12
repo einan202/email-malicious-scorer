@@ -35,7 +35,7 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 
 ### Running Backend
 
-You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone https://github.com/einan202/email-malicious-scorer.git && cd email-malicious-scorer`, and run these from that folder.
+You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone https://github.com/einan202/email-malicious-scorer.git && cd email-malicious-scorer` (you need access to the repository), and run these from that folder.
 
 1. **Create the settings file** with a random key, then optionally add the provider keys to `backend/.env`:
 
