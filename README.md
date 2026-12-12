@@ -46,7 +46,7 @@ You need Docker and [ngrok](https://ngrok.com/). Get the code with `git clone ht
 1. **Create the settings file** with a random key, then optionally add the provider keys to `backend/.env`:
 
    ```bash
-   [ -f backend/.env ] || sed "s/^BACKEND_API_KEY=$/BACKEND_API_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env
+   if [ -f backend/.env ]; then echo "backend/.env already exists, keeping it"; else sed "s/^BACKEND_API_KEY=$/BACKEND_API_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env && echo "created backend/.env"; fi
    ```
 
 2. **Start the backend** and check it answers `{"status":"ok"}`:
