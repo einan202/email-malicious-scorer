@@ -27,7 +27,9 @@ function load({ status = 200, body = {}, properties } = {}) {
     getRawContent: () => 'Subject: Hi\r\n\r\nHello',
     getAttachments: () => [],
   };
+  const asked = [];
   const context = {
+    ScriptApp: { AuthMode: { FULL: 'FULL' }, requireAllScopes: (mode) => asked.push(mode) },
     CardService: new Proxy({ TextButtonStyle: {} }, { get: (t, n) => t[n] || (() => builder()) }),
     PropertiesService: {
       getUserProperties: () => ({
@@ -48,7 +50,7 @@ function load({ status = 200, body = {}, properties } = {}) {
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), context);
-  return { context, requests, texts };
+  return { context, requests, texts, asked };
 }
 
 const event = { gmail: { accessToken: 't', messageId: 'm1' } };
@@ -110,4 +112,17 @@ test('a failed connection says why', () => {
   context.onGmailMessage(event);
 
   assert.match(texts.join('\n'), /do not have permission/);
+});
+
+test('asks for missing permissions before doing anything', () => {
+  for (const open of ['onHomepage', 'onGmailMessage']) {
+    const { context, requests, asked } = load();
+    context.ScriptApp.requireAllScopes = (mode) => {
+      asked.push(mode);
+      throw new Error('authorization prompt');
+    };
+    assert.throws(() => context[open](event), /authorization prompt/);
+    assert.deepEqual(asked, ['FULL']);
+    assert.equal(requests.length, 0);
+  }
 });

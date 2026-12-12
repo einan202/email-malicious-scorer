@@ -11,11 +11,13 @@ var VERDICTS = {
 };
 
 function onHomepage() {
+  requirePermissions_();
   var settings = loadSettings_();
   return buildSettingsCard_(settings.url ? checkBackend_(settings) : 'Not connected yet.', settings.url);
 }
 
 function onGmailMessage(e) {
+  requirePermissions_();
   var gmail = e && e.gmail;
   if (!gmail || !gmail.accessToken || !gmail.messageId) {
     return buildTextCard_('Email Risk Scorer', 'Open an email in Gmail to check it.');
@@ -31,6 +33,14 @@ function onGmailMessage(e) {
   return response.ok
     ? buildResultCard_(response.data, request.sender.email)
     : buildErrorCard_(response.error);
+}
+
+/**
+ * Google lets users grant only some permissions. If one is missing, this stops the run and shows
+ * the permission prompt, instead of failing later with "could not reach the backend".
+ */
+function requirePermissions_() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
 }
 
 function onConfirmBlock(e) {
