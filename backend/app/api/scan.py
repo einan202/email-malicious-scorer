@@ -26,7 +26,12 @@ def scan(evidence: ScanRequest, request: Request, profile: Profile) -> ScanRespo
     except sqlite3.Error:
         # A verdict matters more than its history entry.
         logger.exception("could not save scan history")
-    banner = render_banner(result.score, result.verdict)
+    try:
+        banner = render_banner(result.score, result.verdict, result.partial)
+    except Exception:
+        # The add-on can show the score as text; a picture must never cost the verdict.
+        logger.exception("could not draw the score banner")
+        return result
     return result.model_copy(update={"banner": banner})
 
 

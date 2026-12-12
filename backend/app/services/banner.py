@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from app.schemas import Verdict
 
-SIZE = (600, 430)
+SIZE = (600, 530)
 SCALE = 3  # drawn larger and scaled down for smooth edges
 WHITE = (255, 255, 255)
 INK = (23, 32, 51)
@@ -33,6 +33,40 @@ TITLES: dict[Verdict, str] = {
     "suspicious": "Suspicious",
     "malicious": "Malicious",
 }
+ADVICE: dict[Verdict, tuple[str, str]] = {
+    "low_risk": ("No strong warning signs.", "Stay careful."),
+    "suspicious": ("Check with the sender another way", "before you click."),
+    "malicious": ("Do not click, open or reply.", 'Use Gmail\'s "Report phishing".'),
+}
+
+
+def _palette(verdict: Verdict) -> Image.Image:
+    """The drawing's own colors and the blends between them, so a small PNG keeps them exact."""
+    accent, tint = ACCENTS[verdict], TINTS[verdict]
+    pairs = [
+        (tint, accent),
+        (tint, INK),
+        (tint, WHITE),
+        (tint, TRACK),
+        (tint, ACCENTS["suspicious"]),  # the "partly checked" line
+        (TRACK, accent),
+        (WHITE, accent),
+        (WHITE, INK),
+        (WHITE, MUTED),
+        (WHITE, TRACK),
+    ]
+    steps = 6
+    values: list[int] = []
+    for start, end in pairs:
+        for step in range(steps):
+            color = [
+                round(a + (b - a) * step / (steps - 1)) for a, b in zip(start, end, strict=True)
+            ]
+            # Pillow matches colors coarsely, so a near-white entry could replace real white.
+            values.extend(WHITE if min(color) >= 248 else color)
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(values)
+    return palette
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont:
@@ -40,7 +74,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 
 @lru_cache(maxsize=256)
-def render_banner(score: int, verdict: Verdict) -> str:
+def render_banner(score: int, verdict: Verdict, partial: bool = False) -> str:
     accent = ACCENTS[verdict]
     width, height = SIZE[0] * SCALE, SIZE[1] * SCALE
     image = Image.new("RGB", (width, height), WHITE)
@@ -61,8 +95,15 @@ def render_banner(score: int, verdict: Verdict) -> str:
     centered(158, str(score), 92, INK)
     centered(222, "of 100", 24, MUTED)
     centered(366, TITLES[verdict], 52, accent)
+    first, second = ADVICE[verdict]
+    centered(426, first, 28, INK)
+    centered(462, second, 28, INK)
+    # Part of the picture, so a partial result can never look like a complete one.
+    if partial:
+        centered(504, "Partly checked: some parts were skipped", 24, ACCENTS["suspicious"])
 
     small = image.resize(SIZE, Image.Resampling.LANCZOS)
     buffer = BytesIO()
-    small.save(buffer, "PNG", optimize=True)
+    compact = small.quantize(palette=_palette(verdict), dither=Image.Dither.NONE)
+    compact.save(buffer, "PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")

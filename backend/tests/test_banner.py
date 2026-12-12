@@ -58,3 +58,11 @@ def test_a_drawing_failure_keeps_the_verdict(
 
     assert response.status_code == 200
     assert (response.json()["verdict"], response.json()["banner"]) == ("low_risk", None)
+
+
+def test_the_warning_keeps_its_color_and_white_stays_white() -> None:
+    image = decode(render_banner(0, "low_risk", partial=True))
+
+    colors = {color for _, color in image.getcolors(maxcolors=100_000)}
+    assert ACCENTS["suspicious"] in colors
+    assert image.getpixel((1, 1)) == (255, 255, 255)

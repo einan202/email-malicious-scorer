@@ -4,8 +4,9 @@
 var MAX_HASHED_FILES = 5;
 var MAX_LISTED_FILES = 20;
 var MAX_HASHED_BYTES = 10 * 1024 * 1024;
-// Cards cannot be styled with CSS. The design rests on one glance: a verdict color, a large score
-// and a ten-step meter, then one row with an icon for each reason.
+// Cards cannot be styled with CSS. The design rests on one glance: a score ring drawn by the
+// backend, then one row with an icon for each reason. Without the image, the card shows the score
+// as text with a ten-step meter.
 var COLORS = { safe: '#188038', warn: '#b06000', danger: '#d93025', action: '#1a56db', muted: '#5f6368' };
 var VERDICTS = {
   low_risk: { title: 'Low risk', icon: 'verified_user', color: COLORS.safe, advice: 'No strong warning signs. Stay careful.' },
@@ -251,12 +252,6 @@ function ltr_(text) {
   return '\u200e' + text + '\u200e';
 }
 
-function centered_(html) {
-  return CardService.newColumns().addColumn(CardService.newColumn()
-    .setHorizontalAlignment(CardService.HorizontalAlignment.CENTER)
-    .addWidget(CardService.newTextParagraph().setText(html)));
-}
-
 function filledButton_(label, color, action) {
   return CardService.newTextButton()
     .setText(label)
@@ -279,21 +274,26 @@ function buildResultCard_(result, sender) {
   var score = Number(result.score);
   var summary = CardService.newCardSection();
   var banner = String(result.banner || '');
+  var partialNote = 'Some parts of this email were not checked.';
   if (banner.indexOf('data:image/png;base64,') === 0) {
     summary.addWidget(CardService.newImage()
       .setImageUrl(banner)
-      .setAltText(verdict.title + ', ' + score + ' of 100'));
+      .setAltText(verdict.title + ', ' + score + ' of 100. ' + verdict.advice +
+        (result.partial ? ' ' + partialNote : '')));
   } else {
     summary
       .addWidget(CardService.newDecoratedText()
         .setStartIcon(icon_(verdict.icon))
         .setTopLabel('Risk score')
         .setText(colored_(verdict.color, '<b>' + score + '</b>') + ' / 100'))
-      .addWidget(CardService.newTextParagraph().setText(colored_(verdict.color, riskMeter_(score))));
+      .addWidget(CardService.newTextParagraph().setText(colored_(verdict.color, riskMeter_(score))))
+      .addWidget(CardService.newTextParagraph().setText(ltr_(verdict.advice)));
   }
-  summary.addWidget(centered_(ltr_(verdict.advice)));
   if (result.partial) {
-    summary.addWidget(centered_(colored_(COLORS.muted, ltr_('Some parts of this email were not checked.'))));
+    summary.addWidget(CardService.newDecoratedText()
+      .setStartIcon(icon_('warning'))
+      .setText(colored_(COLORS.warn, ltr_(partialNote)))
+      .setWrapText(true));
   }
 
   var why = CardService.newCardSection().setHeader('Why this score');
