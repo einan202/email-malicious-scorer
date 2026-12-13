@@ -1,5 +1,14 @@
 # Testing
 
+## What we test
+
+- **Gmail add-on.** Message parsing, permissions, settings, verdict cards and error handling using fake Google services.
+- **Scoring.** Sender, header, link, attachment and wording checks, plus score limits, verdicts and reasons.
+- **Backend API.** API keys, invalid requests, blocking senders and keeping one history entry per message.
+- **Reputation.** Fake providers simulate known threats and failures. Tests also cover caching, lookup limits and scans without provider keys.
+
+## Run the tests
+
 Run these from the repository root. `backend/.env` must exist (see the README).
 
 Backend tests, in Docker without network:
@@ -14,11 +23,11 @@ Add-on tests (needs Node):
 node --test frontend/test/*.test.js
 ```
 
-The backend has unit tests and integration tests against a real server and a fake reputation provider. The add-on runs against fake Google services. GitHub Actions runs everything on each pull request.
+GitHub Actions runs these tests on pull requests and pushes to `main`. It also starts the backend in Docker, checks its health and submits a scan.
 
 ## Live provider tests
 
-These call the real Safe Browsing and VirusTotal APIs with the keys in `backend/.env`. They are opt-in and are skipped in CI.
+These optional tests check known test threats and an ordinary link against Safe Browsing and VirusTotal. They use the keys in `backend/.env` and are skipped in CI.
 
 ```bash
 docker compose run --rm --build live-tests
