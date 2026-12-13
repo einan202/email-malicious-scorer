@@ -4,11 +4,19 @@
 
 **Backend.** We chose FastAPI to manage Safe Browsing and VirusTotal in one place. We configure provider keys on the backend once, reuse cached lookups across scans, and test timeouts and provider failures without opening Gmail.
 
-**SQLite** keeps personal blocklists and scan history across restarts. A unique constraint keeps one history row per message per user, and the database runs inside the local service.
+**SQLite** keeps the blocklist and history across restarts. Each backend key identifies one shared profile. Rescanning replaces the existing row for that profile and message.
 
 **Pydantic** validates scan requests and keeps the score, verdict, and reasons consistent in API responses.
 
 **Trade-offs.** FastAPI adds a service and tunnel to run for the demo. SQLite allows one writer at a time, so simultaneous scans can contend when saving history.
+
+## Initialize SQLite tables on startup
+
+**Decision.** Create the blocklist and history tables on startup with `CREATE TABLE IF NOT EXISTS`. Defer versioned migrations until the schema changes.
+
+**Why.** The two tables are enough for the demo, and a fresh installation needs no separate database setup.
+
+**Trade-off.** Startup leaves existing tables unchanged. We’ll need a migration to update their structure while preserving saved blocks and scan history.
 
 ## Use ngrok for the local FastAPI backend
 
@@ -20,36 +28,23 @@
 
 ## Scoring strategy
 
-**How it works.** Every signal that fires adds points and a plain-English reason. Points are summed per category, each category has a cap, and the total stops at 100. The points shown on the card always add up to the score.
+Each email starts at 0. Warning signs add points, up to 100. Each category has a limit so similar warnings don’t add too many points.
 
-**Verdicts.** 0–29 low risk, 30–69 suspicious, 70–100 malicious.
+**0–29** Low risk · **30–69** Suspicious · **70–100** Malicious
 
-| Category (cap) | Signal | Points |
-| --- | --- | --- |
-| Authentication (40), from Gmail's own header only | DMARC fail / SPF fail / SPF softfail / DKIM fail | 30 / 15 / 8 / 10 |
-| Sender (35) | Lookalike brand domain; sender name shows another domain's address | 25 |
-| | Sender name claims a brand; punycode domain | 20 |
-| | Reply-To on another domain; brand name inside the domain | 15 |
-| Links (40) | Link text shows one domain, link opens another | 30 |
-| | Script link | 25 |
-| | Destination hidden before `@`; raw IP address | 20 |
-| | Punycode domain / shortener / often-abused ending | 15 / 5 / 5 |
-| Attachments (40) | Disguised double extension, or a type that can run code | 35 |
-| | Office file with macros / archive | 20 / 5 |
-| Content (20) | Urgency, credential request, payment request | 5 each |
-| Reputation (100) | Google Safe Browsing match, or 3+ VirusTotal engines | 100 |
-| | 1–2 VirusTotal engines | 25 |
-| Blocklist (100) | You blocked the sender | 100 |
+| Category | Warning signs and points | Limit |
+| --- | --- | ---: |
+| Authentication | DMARC failure +30, SPF failure +15 or soft failure +8, DKIM failure +10 | 40 |
+| Sender | Lookalike domain or misleading address +25, brand impersonation or encoded domain +20, different reply domain or brand in domain +15 | 35 |
+| Links | Misleading destination +30, script +25, IP address or hidden destination +20, encoded domain +15, shortened link or risky domain ending +5 | 40 |
+| Attachments | Disguised or executable file +35, macro-enabled document +20, archive +5 | 40 |
+| Wording | Urgency, requests for login details or payment +5 each | 20 |
+| Reputation | Safe Browsing match +100, highest VirusTotal count for one item +25 (1–2 scanners) or +100 (3+) | 100 |
+| Blocklist | Blocked sender or domain +100 | 100 |
 
-**Why.** Every point traces to one named signal, so a user can see why. Caps stop one noisy area from reaching "malicious" alone: that needs evidence from two areas. A known-bad link or file, or a blocked sender, is decisive on its own.
+**Example.** A misleading link (+30) and a different reply domain (+15) give **45/100 — Suspicious**.
 
-**Missing information.** Unknown authentication adds nothing. A lookup that fails, times out or is skipped marks the result "partial" and never lowers the score.
-
-**Trade-offs.** The weights are hand-picked, not learned from data, so expect false positives and misses. Related signals can add up, limited only by the caps. A brand-new phishing page that no provider lists is caught only by the local rules.
-
-**Alternatives not chosen.** An unbounded sum (hard to read), severity tiers (coarse), a trained model (no labelled data, hard to explain).
-
-**Known limits.** Link paths (not query strings) are sent to Google and VirusTotal, and a path can carry a reset or unsubscribe token. Newsletter tracking links whose text shows another domain are flagged as mismatches. VirusTotal checks at most 4 items per scan.
+**Trade-off.** Fixed rules are easy to explain but can miss threats or flag legitimate emails. Failed lookups show “Partly checked.”
 
 ## Summary of the main trade-offs
 
@@ -60,3 +55,4 @@
 | Hand-weighted rules | Every point can be explained | False positives and misses |
 | Send as little as possible | Query strings and bodies hold secrets | Less exact link matching |
 | SQLite | No database to set up | One server only |
+| Create tables on startup | Simple first run | Existing tables need migrations when their structure changes |

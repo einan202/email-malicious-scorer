@@ -4,9 +4,9 @@ A Gmail add-on that analyzes an opened email and shows a maliciousness score, a 
 
 ## Quick start
 
-### Run the backend
+You’ll need Git, Docker with Compose, and ngrok with a free account. The backend image includes Python and its dependencies.
 
-Docker is the only thing to install: Python and the libraries come with the image.
+### Run the backend
 
 **Get the code and create your settings file**
 
@@ -20,9 +20,11 @@ cp backend/.env.example backend/.env
 
 | Variable | Needed? | What to put |
 | --- | --- | --- |
-| `BACKEND_API_KEY` | Yes | A secret of your own, 32 characters or more. `openssl rand -hex 32` makes one. |
+| `BACKEND_API_KEY` | Yes | A secret of at least 32 ASCII characters. `openssl rand -hex 32` makes one. |
 | `SAFE_BROWSING_API_KEY` | Optional | A Google Cloud API key with Safe Browsing enabled. |
 | `VIRUSTOTAL_API_KEY` | Optional | The API key from your VirusTotal profile. |
+
+You can leave both provider keys blank. FastAPI still scores the email using local rules and the blocklist. The add-on always needs the backend and its `BACKEND_API_KEY`.
 
 **Start it**
 
@@ -43,7 +45,7 @@ The command returns once the server is healthy. You can browse and try the API a
    ngrok http 8000
    ```
 
-5. **Install and connect:** select **Deploy** → **Test deployments** → **Install**. In Gmail, open an email, click **Email Risk Scorer** in the right sidebar and authorize it with **all** permissions. Enter the ngrok `https://` address and your `BACKEND_API_KEY`, then click **Save and test**. No code changes are needed.
+5. **Install and connect:** select **Deploy** → **Test deployments** → **Install**. In Gmail, open an email, click **Email Risk Scorer** in the right sidebar and authorize it with **all** permissions. Enter the ngrok `https://` address and your `BACKEND_API_KEY`, then click **Save and test**. Reopen the email to see the score.
 
 ## About the project
 
@@ -51,7 +53,7 @@ The command returns once the server is healthy. You can browse and try the API a
 
 - **Frontend (Google Apps Script and CardService).** Reads the selected Gmail message and renders the side-panel card.
 - **Backend (FastAPI).** Scores email evidence and checks reputation with Safe Browsing and VirusTotal. The demo runs locally through ngrok.
-- **Data layer (SQLite).** Stores personal blocklists and scan history.
+- **Data layer (SQLite).** Stores the blocklist and scan history shared by everyone using the same backend key.
 - **API validation (Pydantic).** Validates scan requests and defines the score, verdict, and reasons returned to the card.
 
 ### APIs and limits
@@ -63,17 +65,17 @@ The command returns once the server is healthy. You can browse and try the API a
 | Google Safe Browsing v4 | Check links against known phishing and malware lists. [Lookup API](https://developers.google.com/safe-browsing/v4/lookup-api) | Optional key. Non-commercial use. |
 | VirusTotal v3 | Look up links and attachment SHA-256 hashes. [API](https://docs.virustotal.com/reference/overview) | Optional key. Public API is non-commercial, with 4 requests/min and 500/day. |
 
-If a provider times out or hits a rate limit, the scorer returns the local result and marks the scan as partial.
+VirusTotal gets at most four new requests per scan. Cached results don’t count toward this limit.
 
 ### Features
 
 - **Contextual extraction:** Reads the open email's sender, Reply-To, Gmail's own SPF, DKIM and DMARC results, links and attachments, with no input from the user. Query strings are cut from links, and file contents stay in Gmail.
 - **Sender and link checks:** Detects brand impersonation, lookalike domains, a different Reply-To, link text that shows one domain but opens another, raw IP addresses, shorteners and script links.
 - **Attachment checks:** Flags files that can run code, disguised double extensions and macro documents, and sends only each file's SHA-256 for reputation lookup.
-- **Threat intelligence:** Checks links with Google Safe Browsing and links and file hashes with VirusTotal. A known threat scores 100; a failed or skipped lookup marks the result "partly checked" and never lowers the score.
+- **Threat intelligence:** Checks links with Google Safe Browsing and links and file hashes with VirusTotal. The score reaches 100 if Safe Browsing flags a link or at least three VirusTotal scanners flag the same item.
 - **Transparent scoring:** A deterministic 0–100 score with a cap per category: low risk (0–29), suspicious (30–69) or malicious (70–100).
 - **Explainable verdicts:** A score ring, one line of advice, and each signal in plain English with the points it added (for example, "A link shows a different domain from its destination. +30").
-- **Personal blocklist:** Block or unblock a sender from the card. A blocked sender is immediately marked malicious. Whole domains can be blocked through the API, except shared providers such as gmail.com.
+- **Blocklist.** Block or unblock a sender from the card. Reopen the email to see the updated verdict. Blocked senders score 100. Whole domains can be blocked through the API, except shared providers such as gmail.com.
 - **Scan history:** One entry per email, rescans included, keeping the last 50 with time, score, verdict and reasons, without the subject or body.
 - **Home screen and settings:** Totals of checked, suspicious and malicious emails, which reputation checks are on, recent scans and the backend connection.
 
@@ -81,11 +83,12 @@ If a provider times out or hits a rate limit, the scorer returns the local resul
 
 - Runs locally; it stops working when the backend or ngrok is off.
 - Hand-picked scoring weights, so expect some false positives and misses.
-- One shared API key, so there is no per-user identity.
-- Apps Script cannot set a request timeout, so a hung backend ends in Gmail's own error after 30 seconds.
+- One shared API key, so there is no per-user identity. The demo sends message details through ngrok. See [what leaves Gmail](docs/features.md#privacy).
+- There are no automatic retries. If a provider times out or rate-limits a request, the card shows “Partly checked” with the available results. If the backend is unreachable, the add-on shows an error. Reopen the email to try again.
 
 ### More documentation
 
+- [Flow diagrams](docs/FLOWS.md)
 - [Decisions and scoring](docs/decisions.md)
 - [Features, privacy and limitations](docs/features.md)
 - [Testing](docs/testing.md)
